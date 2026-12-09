@@ -1,0 +1,394 @@
+[
+  {
+    "Text": "Er du elev på TEC",
+    "PossibleAnswers": [
+      {
+        "Text": "Ja"
+      },
+      {
+        "Text": "Nej"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Er du under 18 eller 18 år eller ældre?",
+    "PossibleAnswers": [
+      {
+        "Text": "Under 18"
+      },
+      {
+        "Text": "18 eller over"
+      },
+      {
+        "Text": "Foretrækker ikke at svare"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Hvor ofte bruger du generativ AI (fx ChatGPT, Claude, Gemini) i dit skolearbejde?",
+    "PossibleAnswers": [
+      {
+        "Text": "Aldrig"
+      },
+      {
+        "Text": "Sjældent (et par gange om måneden eller færre)"
+      },
+      {
+        "Text": "Ugentligt"
+      },
+      {
+        "Text": "Dagligt"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Hvilke værktøjer bruger du? (flere svar muligt)",
+    "PossibleAnswers": [
+      {
+        "Text": "ChatGPT"
+      },
+      {
+        "Text": "Claude"
+      },
+      {
+        "Text": "Gemini"
+      },
+      {
+        "Text": "Copilot"
+      },
+      {
+        "Text": "DeepSeek"
+      }
+    ],
+    "AllowMultipleAnswers": true,
+    "AllowOtherAnswer": true
+  },
+  {
+    "Text": "Hvad bruger du AI til? (flere svar muligt)",
+    "PossibleAnswers": [
+      {
+        "Text": "At forstå begreber"
+      },
+      {
+        "Text": "At få idéer"
+      },
+      {
+        "Text": "At rette stavning og sprog"
+      },
+      {
+        "Text": "At få feedback på min tekst"
+      },
+      {
+        "Text": "At skrive tekst eller opgaver"
+      },
+      {
+        "Text": "At opsummere tekster"
+      },
+      {
+        "Text": "At skrive kode"
+      }
+    ],
+    "AllowMultipleAnswers": true,
+    "AllowOtherAnswer": true
+  },
+  {
+    "Text": "Til hvilke typer opgaver bruger du mest AI? (flere svar muligt)",
+    "PossibleAnswers": [
+      {
+        "Text": "Rapporter"
+      },
+      {
+        "Text": "Projektopgaver"
+      },
+      {
+        "Text": "Små afleveringer"
+      },
+      {
+        "Text": "Lektier"
+      },
+      {
+        "Text": "Prøver"
+      }
+    ],
+    "AllowMultipleAnswers": true,
+    "AllowOtherAnswer": true
+  },
+  {
+    "Text": "Det er tydeligt, hvor grænsen mellem hjælp og snyd går.",
+    "PossibleAnswers": [
+      {
+        "Text": "Helt uenig"
+      },
+      {
+        "Text": "Uenig"
+      },
+      {
+        "Text": "Midt i mellem"
+      },
+      {
+        "Text": "Enig"
+      },
+      {
+        "Text": "Helt enig"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI forklarer et begreb, som jeg ikke forstår",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI retter stavefejl i min tekst",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI giver mig idéer til en opgave",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI omskriver nogle af mine afsnit",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI skriver et afsnit, som jeg afleverer som mit eget",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI skriver hele opgaven, som jeg afleverer",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI opsummerer en tekst, så jeg ikke selv skal læse den",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Jeg bruger AI til at få noget forklaret under en prøve",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "AI skriver min besvarelse til en prøve",
+    "PossibleAnswers": [
+      {
+        "Text": "Hjælp"
+      },
+      {
+        "Text": "Gråzone"
+      },
+      {
+        "Text": "Snyd"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Synes du, der er forskel på, hvad der er okay i almindeligt skolearbejde og til prøver?",
+    "PossibleAnswers": [
+      {
+        "Text": "Ja"
+      },
+      {
+        "Text": "Nej"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Hvor godt kender du skolens regler for brug af AI?",
+    "PossibleAnswers": [
+      {
+        "Text": "Jeg kender dem ikke"
+      },
+      {
+        "Text": "Jeg kender dem lidt"
+      },
+      {
+        "Text": "Jeg kender dem godt"
+      },
+      {
+        "Text": "Jeg kender dem meget godt"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Skolens regler om AI er tydelig?",
+    "PossibleAnswers": [
+      {
+        "Text": "Helt uenig"
+      },
+      {
+        "Text": "Uenig"
+      },
+      {
+        "Text": "Midt i mellem"
+      },
+      {
+        "Text": "Enig"
+      },
+      {
+        "Text": "Helt enig"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  },
+  {
+    "Text": "Er reglerne ens fra lærer til lærer?",
+    "PossibleAnswers": [
+      {
+        "Text": "Ja"
+      },
+      {
+        "Text": "Nej"
+      },
+      {
+        "Text": "Ved ikke"
+      }
+    ],
+    "AllowMultipleAnswers": false,
+    "AllowOtherAnswer": false
+  }
+]

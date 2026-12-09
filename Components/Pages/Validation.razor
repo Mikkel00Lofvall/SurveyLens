@@ -1,0 +1,75 @@
+@page "/validation"
+@using SurveyLens.Models
+@inject SurveyLens.Services.StorageService Storage
+@inject SurveyLens.Services.ExcelReaderService ExcelReader
+
+<h3>Validation Page</h3>
+
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <p style="color:red; white-space: pre-line">@ErrorMessage</p>
+}
+
+<p>Active Dataset File Path: @ActiveDatasetFilePath</p>
+<p>Besvarelser: @TotalEntries</p>
+<p>Problemer: @PotentialProblems</p>
+
+@if (Entries.Any())
+{
+    <table>
+        <tr><th>Row</th><th>Valid</th><th>Comment</th></tr>
+        @for (int i = 0; i < Entries.Count; i++)
+        {
+            var e = Entries[i];
+            <tr>
+                <td>@(i + 2)</td>
+                <td>@(e.IsValid ? "✔" : "✘")</td>
+                <td style="white-space: pre-line">@e.Comment</td>
+            </tr>
+        }
+    </table>
+}
+
+@code {
+    private string ActiveDatasetFilePath = string.Empty;
+    private string ErrorMessage = string.Empty;
+    private int TotalEntries = 0;
+    private int PotentialProblems = 0;
+
+    private List<QuestionaireEntry> Entries = new();
+    private List<AskedQuestion> Questions = new(); // load your configured questions here
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            ActiveDatasetFilePath = Storage.GetActiveDatasetFilePath();
+            var questions = Storage.GetQuestions();
+
+            if (questions.Count == 0)
+            {
+                ErrorMessage = "No questions added. Add at least the first question on the front page.";
+                return;
+            }
+
+            if (!File.Exists(ActiveDatasetFilePath))
+            {
+                ErrorMessage = $"File not found: {ActiveDatasetFilePath}";
+                return;
+            }
+
+            var result = ExcelReader.Read(ActiveDatasetFilePath, questions[0].Text);
+            Entries = result.Entries;
+
+            foreach (var entry in Entries)
+                entry.Validate(questions);
+
+            TotalEntries = Entries.Count;
+            PotentialProblems = Entries.Count(e => !e.IsValid);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.ToString();
+        }
+    }
+}

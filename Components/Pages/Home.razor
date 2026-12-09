@@ -1,0 +1,134 @@
+﻿@using SurveyLens.Models
+@using SurveyLens.Enums
+@using SurveyLens.Services
+@using System.Text.Json;
+
+@inject SurveyLens.Services.StorageService Storage
+@inject SurveyLens.Services.FileService FileService
+@inject NavigationManager NavigationManager
+
+@page "/"
+
+<h1>SurveyLens</h1>
+<p>@FileSystem.Current.AppDataDirectory</p>
+<p>@status</p>
+<InputFile OnChange="OnFileSelected" accept=".xlsx" placeholder="Choose Excel Dataset File"/>
+<br />
+<InputFile OnChange="OnQuestionaireFileSelected" accept=".json" placeholder="Choose Questionaire File"/>
+@foreach (var question in Questions)
+{
+    <div>
+        <label>@question.Text</label>
+        <br />
+        <label>Allow Mutiple Answers: @question.AllowMultipleAnswers</label>
+        <br />
+        <label>Allow Other Answer: @question.AllowOtherAnswer</label>
+        <ul>
+            @foreach (var answer in question.PossibleAnswers)
+            {
+                <li>@answer.Text</li>
+            }
+            <br />
+            <input type="text" @bind="NewAnswerText"/>
+            <button @onclick="() => AddAnswer(question)">Add Answer</button>
+            <label>
+                <input type="checkbox" @bind="question.AllowMultipleAnswers" />
+                Allow Multiple Answers
+            </label>
+            <label>
+                <input type="checkbox" @bind="question.AllowOtherAnswer" />
+                Allow Other Answer
+            </label>
+        </ul>
+    </div>
+}
+
+<br />
+<input type="text" @bind="NewQuestionText" placeholder="Enter new question"/>
+<button @onclick="() => AddQuestion()">Add Question</button>
+<br />
+<button @onclick="() => RunSurveyValidation()"></button>
+@code {
+    private string NewAnswerText = string.Empty;
+    private string NewQuestionText = string.Empty;
+
+    public List<AskedQuestion> Questions => Storage._Questions;
+
+    private string status = "Waiting for file...";
+
+    private string ActiveDatasetFilePath = string.Empty;
+
+    private async Task OnQuestionaireFileSelected(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+
+            var questions = await JsonSerializer.DeserializeAsync<List<AskedQuestion>>(
+                stream,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (questions is null)
+            {
+                status = "The file contained no questions.";
+                return;
+            }
+
+            Storage._Questions.Clear();
+            Storage._Questions.AddRange(questions);
+
+            status = $"Loaded {questions.Count} questions from {e.File.Name}";
+        }
+        catch (JsonException ex)
+        {
+            status = $"Invalid JSON: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            status = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            status = $"Got file: {e.File.Name} ({e.File.Size} bytes)";
+            StateHasChanged();
+
+            using var ms = new MemoryStream();
+            await e.File.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024).CopyToAsync(ms);
+
+            ActiveDatasetFilePath = await FileService.SaveAsync(ms, e.File.Name, DataDirectory.Raw);
+        }
+        catch (Exception ex)
+        {
+            status = $"Error: {ex.GetType().Name}: {ex.Message}";
+        }
+    }
+
+    private void RunSurveyValidation()
+    {
+        Storage.SetActiveDatasetFilePath(ActiveDatasetFilePath);
+        NavigationManager.NavigateTo("/validation");
+    }
+
+    private void AddAnswer(AskedQuestion question)
+    {
+        if (string.IsNullOrEmpty(NewAnswerText))
+        {
+            return;
+        }
+        question.PossibleAnswers.Add(new Answer { Text = TextNormalizer.Normalize(NewAnswerText) });
+        NewAnswerText = string.Empty;   
+    }
+    private void AddQuestion()
+    {
+        if (string.IsNullOrEmpty(NewQuestionText))
+        {
+            return;
+        }
+        Questions.Add(new AskedQuestion { Text = TextNormalizer.Normalize(NewQuestionText) });
+        NewQuestionText = string.Empty;
+    }
+}
