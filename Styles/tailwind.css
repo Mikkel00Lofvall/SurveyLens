@@ -17,8 +17,14 @@
     }
 
     /* Native controls (checkboxes, number inputs, scrollbars) follow the theme too */
+    /* Single-hue blue for heat tables (same blue as the bars), its own step in dark mode */
+    :root {
+        --heat: 37 125 224;
+    }
+
     .dark {
         color-scheme: dark;
+        --heat: 51 140 237;
     }
 
     h1:focus {

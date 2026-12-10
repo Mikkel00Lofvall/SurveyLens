@@ -16,6 +16,7 @@ namespace SurveyLens.Services
                 DataDirectory.Raw       => "RawData",
                 DataDirectory.Processed => "ProcessedData",
                 DataDirectory.Cleaned   => "CleanedData",
+                DataDirectory.Logs      => "Logs",
                 _ => throw new ArgumentOutOfRangeException(nameof(directory), directory, null)
             };
 
@@ -70,9 +71,12 @@ namespace SurveyLens.Services
             Directory.GetFiles(GetPath(directory));
 
         // The Excel files saved in a folder, newest first
-        public List<FileInfo> ListExcelFiles(DataDirectory directory) =>
+        public List<FileInfo> ListExcelFiles(DataDirectory directory) => ListFiles(directory, "*.xlsx");
+
+        // The files matching a pattern (e.g. "*.json") in a folder, newest first
+        public List<FileInfo> ListFiles(DataDirectory directory, string pattern) =>
             new DirectoryInfo(GetPath(directory))
-                .GetFiles("*.xlsx")
+                .GetFiles(pattern)
                 .OrderByDescending(f => f.LastWriteTime)
                 .ToList();
 

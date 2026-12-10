@@ -16,10 +16,11 @@ namespace SurveyLens.Services
         // Writes the final dataset (see FinalDataBuilder) as a copy of the raw file in the Cleaned directory.
         // Responses that are not kept are deleted, and empty answers are blank cells.
         // The raw file is only opened for reading and is never modified.
-        public async Task<string> SaveCleanedCopyAsync(string rawFilePath, List<AskedQuestion> questions,
-            List<QuestionaireEntry> entries, FinalDataResult finalData, bool removeDateColumns)
+        public async Task<CleanedFileResult> SaveCleanedCopyAsync(string rawFilePath, List<AskedQuestion> questions,
+            List<QuestionaireEntry> entries, FinalDataResult finalData, CleaningSettings settings)
         {
             using var output = new MemoryStream();
+            var removed = new List<SensitiveColumn>();
 
             using (var input = File.Open(rawFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var workbook = new XLWorkbook(input))
@@ -65,13 +66,23 @@ namespace SurveyLens.Services
                 foreach (int row in rowsToDelete.OrderByDescending(r => r))
                     sheet.Row(row).Delete();
 
-                // Dates and times could show who answered when, so those columns are taken out (right to left)
-                if (removeDateColumns)
-                {
-                    var dateColumns = ExcelReaderService.FindDateColumns(sheet, firstQuestionColumn, questions.Count);
-                    foreach (var (column, _) in dateColumns.OrderByDescending(c => c.Column))
-                        sheet.Column(column).Delete();
-                }
+                var sensitive = ExcelReaderService.FindSensitiveColumns(sheet, firstQuestionColumn, questions.Count);
+
+                // Rows are in the order people answered: shuffle them and number them again
+                if (settings.ShuffleResponses)
+                    ShuffleRows(sheet, sensitive.Where(c => c.Kind == SensitiveColumnKind.Identifier).Select(c => c.Column).ToList());
+
+                // Dates/times (who answered when) and names/emails (who answered) are taken out, right to left
+                removed = sensitive
+                    .Where(c => c.Kind switch
+                    {
+                        SensitiveColumnKind.DateTime => settings.RemoveDateColumns,
+                        SensitiveColumnKind.Personal => settings.RemovePersonalColumns,
+                        _ => false
+                    })
+                    .ToList();
+                foreach (var column in removed.OrderByDescending(c => c.Column))
+                    sheet.Column(column.Column).Delete();
 
                 workbook.SaveAs(output);
             }
@@ -79,7 +90,35 @@ namespace SurveyLens.Services
             string name = Path.GetFileNameWithoutExtension(rawFilePath);
             string fileName = $"{name}_cleaned_{DateTime.Now:yyyyMMdd-HHmmss}.xlsx";
 
-            return await _fileService.SaveAsync(output, fileName, DataDirectory.Cleaned);
+            return new CleanedFileResult
+            {
+                FilePath = await _fileService.SaveAsync(output, fileName, DataDirectory.Cleaned),
+                RemovedColumns = removed
+            };
+        }
+
+        // Puts the data rows (2..last) in random order by moving their values, then numbers the id columns 1..n
+        private static void ShuffleRows(IXLWorksheet sheet, List<int> idColumns)
+        {
+            int lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+            int lastColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
+            int count = lastRow - 1;
+            if (count < 2)
+                return;
+
+            var rows = Enumerable.Range(2, count)
+                .Select(r => Enumerable.Range(1, lastColumn).Select(c => sheet.Cell(r, c).Value).ToArray())
+                .ToArray();
+            Random.Shared.Shuffle(rows);
+
+            for (int i = 0; i < count; i++)
+            {
+                for (int c = 1; c <= lastColumn; c++)
+                    sheet.Cell(i + 2, c).Value = rows[i][c - 1];
+
+                foreach (int column in idColumns)
+                    sheet.Cell(i + 2, column).Value = i + 1;
+            }
         }
     }
 }

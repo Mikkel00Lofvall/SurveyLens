@@ -1,0 +1,85 @@
+@using SurveyLens.Models
+@* A heat table: each row is a group, each column an answer. The cell shows the share of the row that gave that answer,
+   darker blue for a larger share. Cells with too few respondents are hidden. *@
+
+<div class="overflow-x-auto">
+    <table class="w-full border-separate border-spacing-0.5 text-sm">
+        <thead>
+            <tr>
+                <th class="px-2 py-1.5 text-left align-bottom text-xs font-medium text-slate-500 dark:text-slate-400">@RowHeader</th>
+                <th class="w-14 px-2 py-1.5 text-right align-bottom text-xs font-medium text-slate-500 dark:text-slate-400">n</th>
+                @foreach (var category in Table.Categories)
+                {
+                    <th class="min-w-20 px-2 py-1.5 text-center align-bottom text-xs font-medium">@category</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Table.Rows)
+            {
+                <tr>
+                    <th scope="row" class="max-w-sm px-2 py-1.5 text-left align-middle font-normal">
+                        <span class="block font-medium">@row.Label</span>
+                        @if (!string.IsNullOrEmpty(row.Detail))
+                        {
+                            <span class="block text-xs text-slate-500 dark:text-slate-400">@row.Detail</span>
+                        }
+                    </th>
+                    <td class="px-2 py-1.5 text-right align-middle text-slate-500 tabular-nums dark:text-slate-400">@row.Respondents</td>
+                    @for (int c = 0; c < row.Cells.Count; c++)
+                    {
+                        var cell = row.Cells[c];
+                        string category = Table.Categories[c];
+                        @if (cell.Suppressed)
+                        {
+                            <td class="group relative h-10 rounded bg-slate-100 text-center align-middle text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                &lt;@Table.MinRespondents
+                                <Tip Text="@($"{row.Label} · {category}: hidden, fewer than {Table.MinRespondents} respondents")" />
+                            </td>
+                        }
+                        else
+                        {
+                            double alpha = 0.06 + 0.94 * cell.Percent / 100;
+                            <td class="group relative h-10 rounded text-center align-middle font-medium tabular-nums
+                                       @(alpha > 0.75 ? "text-white" : "text-slate-900 dark:text-slate-100")"
+                                style="background-color: rgb(var(--heat) / @alpha.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))">
+                                @cell.Percent.ToString("0")%
+                                <Tip Text="@($"{row.Label} · {category}: {cell.Count} of {row.Respondents} ({cell.Percent:0.#}%)")" />
+                            </td>
+                        }
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@* Legend and notes *@
+<div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+    <span class="flex items-center gap-1.5">
+        0%
+        <span class="h-2.5 w-24 rounded-sm" style="background: linear-gradient(to right, rgb(var(--heat) / 0.06), rgb(var(--heat) / 1))"></span>
+        100% of the row
+    </span>
+    <span class="flex items-center gap-1.5">
+        <span class="inline-block h-2.5 w-4 rounded-sm bg-slate-100 dark:bg-slate-800"></span>
+        &lt;@Table.MinRespondents: hidden to protect anonymity
+    </span>
+    @if (Table.MultipleAnswers)
+    {
+        <span>Several answers were allowed, so a row can add up to more than 100%</span>
+    }
+    @if (Table.RowsOverlap)
+    {
+        <span>A respondent can be in more than one row</span>
+    }
+    @if (Table.HiddenRows > 0)
+    {
+        <span>@Table.HiddenRows @(Table.HiddenRows == 1 ? "group" : "groups") with fewer than @Table.MinRespondents respondents not shown</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CrossTable Table { get; set; } = new();
+    [Parameter] public string RowHeader { get; set; } = string.Empty;
+}

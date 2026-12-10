@@ -1,0 +1,289 @@
+@page "/logs"
+@using SurveyLens.Enums
+@using SurveyLens.Models
+@using SurveyLens.Services
+@inject CleaningLogService LogService
+@inject FileService FileService
+
+<div class="mb-8">
+    <h1 class="text-2xl font-semibold tracking-tight">Logs</h1>
+    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">A log is saved with every cleaned file: what was done to the data, with which settings, and how accurate the data was.</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="alert @(MessageIsError ? "alert-danger" : "alert-success") mb-4 flex items-start gap-4" role="status">
+        <span class="min-w-0 flex-1">@Message</span>
+        <button type="button" class="cursor-pointer text-xs underline" @onclick="() => Message = string.Empty">Dismiss</button>
+    </div>
+}
+
+@if (!LogFiles.Any())
+{
+    <div class="rounded-xl border-2 border-dashed border-slate-200 bg-white py-12 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+        No logs yet. A log is written when you save a cleaned file on the cleaning page.
+    </div>
+}
+else
+{
+    <div class="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        @* The saved logs, newest first *@
+        <nav class="card h-fit overflow-hidden" aria-label="Saved logs">
+            <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                @foreach (var file in LogFiles)
+                {
+                    bool selected = SelectedFile?.FullName == file.FullName;
+                    <li>
+                        <button type="button" @onclick="() => Select(file)" aria-current="@(selected ? "true" : null)"
+                                class="w-full cursor-pointer border-l-4 px-4 py-3 text-left transition-colors
+                                       @(selected ? "border-blue-500 bg-blue-50 dark:bg-slate-800" : "border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60")">
+                            <span class="block text-sm font-medium">@file.LastWriteTime.ToString("yyyy-MM-dd HH:mm")</span>
+                            <span class="block truncate text-xs text-slate-500 dark:text-slate-400" title="@file.Name">@file.Name</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        </nav>
+
+        <div class="min-w-0">
+            @if (!string.IsNullOrEmpty(LoadError))
+            {
+                <div class="alert alert-danger">@LoadError</div>
+            }
+            else if (Log is not null && SelectedFile is not null)
+            {
+                var q = Log.Quality;
+
+                <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-semibold break-all">@Log.CleanedFileName</h2>
+                        <p class="text-sm text-slate-500 dark:text-slate-400">
+                            Made from <span class="font-medium text-slate-700 dark:text-slate-300">@Log.RawFileName</span> on @Log.CreatedAt.ToString("yyyy-MM-dd HH:mm")
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 gap-2">
+                        <button class="btn btn-sm btn-primary" @onclick="Download">Download</button>
+                        <button class="btn btn-sm btn-ghost-danger" @onclick="() => ConfirmingRemove = true">Remove</button>
+                    </div>
+                </div>
+
+                @* Data accuracy *@
+                <h3 class="mb-3 font-semibold">Data accuracy</h3>
+                <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Metric Value="q.Accuracy" Label="Accuracy" Detail="@($"{q.CellsAnswered - q.CellsInvalid} of {q.CellsAnswered} answers were valid as received")" />
+                    <Metric Value="q.Completeness" Label="Completeness" Detail="@($"{q.CellsAnswered} of {q.CellsTotal} answer cells were filled in")" />
+                    <Metric Value="q.ResponsesKeptShare" Label="Responses kept" Detail="@($"{q.ResponsesKept} of {q.ResponsesReceived} responses")" />
+                    <Metric Value="q.ChangedShare" Label="Changed by cleaning" Detail="@($"{q.CellsChanged} of {q.CellsInKeptResponses} cells in the kept responses")" />
+                </div>
+
+                <div class="mb-6 grid gap-6 md:grid-cols-2">
+                    <div class="card p-5">
+                        <h3 class="mb-3 font-semibold">Responses</h3>
+                        <dl class="space-y-1.5 text-sm">
+                            <Row Label="Received" Value="q.ResponsesReceived" />
+                            <Row Label="Excluded by the operator" Value="q.ResponsesExcluded" />
+                            <Row Label="Left out: no answers left" Value="q.ResponsesEmpty" />
+                            <Row Label="@($"Left out: fewer than {Log.Settings.MinAnsweredQuestions} answers")" Value="q.ResponsesTooFewAnswers" />
+                            <div class="flex justify-between border-t border-slate-100 pt-1.5 font-semibold dark:border-slate-800">
+                                <dt>Kept in the cleaned file</dt><dd class="tabular-nums">@q.ResponsesKept</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <div class="card p-5">
+                        <h3 class="mb-3 font-semibold">Problems found at upload</h3>
+                        @if (!q.ProblemsAtUpload.Any())
+                        {
+                            <p class="text-sm text-slate-500 dark:text-slate-400">None. The data passed validation as received.</p>
+                        }
+                        else
+                        {
+                            <dl class="space-y-1.5 text-sm">
+                                @foreach (var (kind, count) in q.ProblemsAtUpload)
+                                {
+                                    <Row Label="@KindLabel(kind)" Value="count" />
+                                }
+                                <div class="flex justify-between border-t border-slate-100 pt-1.5 dark:border-slate-800">
+                                    <dt>Allowed as they were</dt><dd class="tabular-nums">@q.ProblemsAllowed</dd>
+                                </div>
+                                <div class="flex justify-between">
+                                    <dt>Answers hidden (chosen by fewer than @Log.Settings.MinRespondentsPerAnswer)</dt><dd class="tabular-nums">@q.AnswersHidden</dd>
+                                </div>
+                            </dl>
+                        }
+                    </div>
+                </div>
+
+                <div class="card mb-6 overflow-hidden">
+                    <div class="card-header"><h3 class="card-header-title">Per question</h3></div>
+                    <div class="overflow-x-auto">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th class="w-12">#</th>
+                                    <th>Question</th>
+                                    <th class="text-right">Answered</th>
+                                    <th class="text-right">Invalid</th>
+                                    <th class="text-right">Accuracy</th>
+                                    <th class="text-right">In cleaned</th>
+                                    <th class="text-right">Changed</th>
+                                    <th class="text-right">Hidden</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var question in q.Questions)
+                                {
+                                    double accuracy = question.AnsweredAtUpload == 0 ? 100 : 100.0 * (question.AnsweredAtUpload - question.InvalidAtUpload) / question.AnsweredAtUpload;
+                                    <tr>
+                                        <td class="text-slate-500 tabular-nums dark:text-slate-400">Q@(question.Number)</td>
+                                        <td class="max-w-md">@question.Text</td>
+                                        <td class="text-right tabular-nums">@question.AnsweredAtUpload</td>
+                                        <td class="text-right tabular-nums @(question.InvalidAtUpload > 0 ? "font-semibold text-red-600 dark:text-red-400" : "")">@question.InvalidAtUpload</td>
+                                        <td class="text-right tabular-nums">@accuracy.ToString("0.#")%</td>
+                                        <td class="text-right tabular-nums">@question.AnsweredInCleaned</td>
+                                        <td class="text-right tabular-nums">@question.Changed</td>
+                                        <td class="text-right tabular-nums">@question.HiddenAnswers</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="grid gap-6 md:grid-cols-2">
+                    <div class="card p-5">
+                        <h3 class="mb-3 font-semibold">Settings</h3>
+                        <ul class="space-y-1.5 text-sm">
+                            <li>Responses with fewer than <b>@Log.Settings.MinAnsweredQuestions</b> answers left out</li>
+                            <li>Answers chosen by fewer than <b>@Log.Settings.MinRespondentsPerAnswer</b> respondents hidden</li>
+                            <li>Dates and times @(Log.Settings.RemoveDateColumns ? "removed" : "kept")</li>
+                            <li>Names and email addresses @(Log.Settings.RemovePersonalColumns ? "removed" : "kept")</li>
+                            <li>@(Log.Settings.ShuffleResponses ? "Responses shuffled and numbered again" : "Responses kept in the order they came in")</li>
+                        </ul>
+                        @if (Log.RemovedColumns.Any())
+                        {
+                            <h4 class="mt-4 mb-2 text-sm font-semibold">Columns removed</h4>
+                            <ul class="flex flex-wrap gap-1.5">
+                                @foreach (var column in Log.RemovedColumns)
+                                {
+                                    <li class="badge badge-neutral">@column.Header <span class="ml-1 opacity-60">@(column.Kind == SensitiveColumnKind.DateTime ? "date" : "personal")</span></li>
+                                }
+                            </ul>
+                        }
+                    </div>
+
+                    <div class="card p-5">
+                        <h3 class="mb-3 font-semibold">Cleaning steps</h3>
+                        @if (!Log.Steps.Any())
+                        {
+                            <p class="text-sm text-slate-500 dark:text-slate-400">No changes. The data was saved as validated.</p>
+                        }
+                        else
+                        {
+                            <ol class="list-decimal space-y-1 pl-5 text-sm marker:text-slate-400">
+                                @foreach (var step in Log.Steps)
+                                {
+                                    <li>@step</li>
+                                }
+                            </ol>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@if (ConfirmingRemove && SelectedFile is not null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" @onclick="() => ConfirmingRemove = false">
+        <div class="w-full max-w-md rounded-xl bg-white shadow-2xl dark:bg-slate-900 dark:ring-1 dark:ring-slate-700" role="alertdialog" aria-modal="true"
+             aria-labelledby="remove-title" @onclick:stopPropagation="true">
+            <div class="border-b border-slate-200 px-6 py-4 dark:border-slate-700">
+                <h2 class="text-lg font-semibold" id="remove-title">Remove log?</h2>
+            </div>
+            <p class="px-6 py-4 text-sm"><span class="font-medium break-all">@SelectedFile.Name</span> will be deleted. This can't be undone. The cleaned file is kept.</p>
+            <div class="flex justify-end gap-2 border-t border-slate-200 px-6 py-4 dark:border-slate-700">
+                <button class="btn btn-secondary" @onclick="() => ConfirmingRemove = false">Cancel</button>
+                <button class="btn btn-danger" @onclick="Remove">Remove</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<FileInfo> LogFiles = new();
+    private FileInfo? SelectedFile;
+    private CleaningLog? Log;
+    private string LoadError = string.Empty;
+    private bool ConfirmingRemove;
+
+    private string Message = string.Empty;
+    private bool MessageIsError;
+
+    protected override void OnInitialized()
+    {
+        LogFiles = LogService.List();
+        if (LogFiles.Any())
+            Select(LogFiles[0]);
+    }
+
+    private void Select(FileInfo file)
+    {
+        SelectedFile = file;
+        try
+        {
+            LoadError = string.Empty;
+            Log = LogService.Load(file.FullName) ?? throw new InvalidDataException("The file is empty.");
+        }
+        catch (Exception ex)
+        {
+            Log = null;
+            LoadError = $"Could not read this log: {ex.Message}";
+        }
+    }
+
+    private static string KindLabel(string kind) =>
+        Enum.TryParse<ProblemKind>(kind, out var parsed) ? ProblemLabel.Describe(parsed) : kind;
+
+    private void Download()
+    {
+        if (SelectedFile is null)
+            return;
+        try
+        {
+            string saved = FileService.CopyToDownloads(SelectedFile.FullName);
+            Message = $"Downloaded to your Downloads folder as \"{Path.GetFileName(saved)}\".";
+            MessageIsError = false;
+        }
+        catch (Exception ex)
+        {
+            Message = $"Could not download the log: {ex.Message}";
+            MessageIsError = true;
+        }
+    }
+
+    private void Remove()
+    {
+        ConfirmingRemove = false;
+        if (SelectedFile is null)
+            return;
+        try
+        {
+            FileService.Delete(SelectedFile.FullName);
+            Message = $"Removed \"{SelectedFile.Name}\".";
+            MessageIsError = false;
+        }
+        catch (Exception ex)
+        {
+            Message = $"Could not remove the log: {ex.Message}";
+            MessageIsError = true;
+        }
+
+        LogFiles = LogService.List();
+        SelectedFile = null;
+        Log = null;
+        if (LogFiles.Any())
+            Select(LogFiles[0]);
+    }
+}

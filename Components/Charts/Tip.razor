@@ -1,0 +1,9 @@
+@* Hover tooltip for a cell; the parent needs "group relative" *@
+<span role="tooltip"
+      class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden w-max max-w-xs -translate-x-1/2 rounded-md bg-slate-900 px-2.5 py-1.5 text-left text-xs font-normal text-white shadow-lg group-hover:block dark:bg-slate-700">
+    @Text
+</span>
+
+@code {
+    [Parameter] public string Text { get; set; } = string.Empty;
+}

@@ -1,0 +1,406 @@
+@page "/analysis"
+@using SurveyLens.Enums
+@using SurveyLens.Models
+@using SurveyLens.Services
+@inject StorageService Storage
+@inject ExcelReaderService ExcelReader
+@inject AnalysisService Analyser
+@inject NavigationManager NavigationManager
+
+@if (HasCleanedData)
+{
+    <div class="mb-8">
+        <h1 class="text-2xl font-semibold tracking-tight">Analysis</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Patterns across questions, from the cleaned data · @Entries.Count responses ·
+            Groups and answers with fewer than @MinRespondents respondents are hidden
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <ErrorPanel Message="@ErrorMessage" />
+    }
+    else
+    {
+        <div class="mb-6 inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900" role="tablist">
+            @foreach (var (tab, label) in Tabs)
+            {
+                bool selected = tab == CurrentTab;
+                <button type="button" role="tab" aria-selected="@selected" @onclick="() => CurrentTab = tab"
+                        class="cursor-pointer rounded-md px-4 py-1.5 text-sm font-medium transition-colors
+                               @(selected ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800")">
+                    @label
+                </button>
+            }
+        </div>
+
+        @switch (CurrentTab)
+        {
+            case AnalysisTab.Compare:
+                <div class="card p-5">
+                    <h2 class="font-semibold">Compare groups</h2>
+                    <p class="mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400">Split the respondents by their answer to one question, and see how each group answered another.</p>
+
+                    <div class="mb-5 flex flex-wrap items-end gap-3">
+                        <label class="min-w-64 flex-1 text-sm">
+                            <span class="mb-1 block font-medium">Split respondents by</span>
+                            <select class="input w-full" @bind="SplitBy" @bind:after="UpdateCompare">
+                                @foreach (int i in Categorical)
+                                {
+                                    <option value="@i">@QuestionLabel(i)</option>
+                                }
+                            </select>
+                        </label>
+                        <button type="button" class="btn btn-secondary" title="Swap the two questions" @onclick="Swap">⇄ Swap</button>
+                        <label class="min-w-64 flex-1 text-sm">
+                            <span class="mb-1 block font-medium">Show answers to</span>
+                            <select class="input w-full" @bind="Show" @bind:after="UpdateCompare">
+                                @foreach (int i in Categorical.Where(i => i != SplitBy))
+                                {
+                                    <option value="@i">@QuestionLabel(i)</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+
+                    @if (CompareTable is not null)
+                    {
+                        <h3 class="mb-2 text-sm font-semibold">Answers to Q@(Show + 1), by answer to Q@(SplitBy + 1)</h3>
+                        @if (CompareTable.Rows.Any())
+                        {
+                            <CrossTableView Table="CompareTable" RowHeader="@($"Q{SplitBy + 1} answer")" />
+                        }
+                        else
+                        {
+                            <p class="text-sm text-slate-500 dark:text-slate-400">No group has @MinRespondents or more respondents, so nothing can be shown without risking anonymity.</p>
+                        }
+                    }
+                </div>
+                break;
+
+            case AnalysisTab.Scales:
+                @if (!Scales.Any())
+                {
+                    <div class="card p-5 text-sm text-slate-500 dark:text-slate-400">No questions share the same answer options, so there are no scales to put together.</div>
+                }
+                @for (int g = 0; g < Scales.Count; g++)
+                {
+                    int groupIndex = g;
+                    var group = Scales[groupIndex];
+                    var sets = ScaleSets[groupIndex];
+                    <div class="card mb-6 p-5">
+                        <h2 class="font-semibold">@group.Questions.Count questions answered on the same scale</h2>
+                        <p class="mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400">@string.Join(" · ", group.Table.Categories)</p>
+
+                        <CrossTableView Table="group.Table" RowHeader="Question" />
+
+                        @* Pool questions into two sets, e.g. ordinary schoolwork against exams *@
+                        <div class="mt-6 border-t border-slate-100 pt-5 dark:border-slate-800">
+                            <h3 class="text-sm font-semibold">Compare two sets of these questions</h3>
+                            <p class="mt-1 mb-3 text-sm text-slate-500 dark:text-slate-400">Put each question in set A, set B or neither. The answers in each set are added up.</p>
+
+                            <div class="mb-3 flex flex-wrap gap-3">
+                                <label class="text-sm"><span class="mb-1 block font-medium">Name of set A</span>
+                                    <input class="input w-56" @bind="sets.NameA" @bind:after="() => UpdatePool(groupIndex)" />
+                                </label>
+                                <label class="text-sm"><span class="mb-1 block font-medium">Name of set B</span>
+                                    <input class="input w-56" @bind="sets.NameB" @bind:after="() => UpdatePool(groupIndex)" />
+                                </label>
+                            </div>
+
+                            <ul class="mb-4 space-y-1">
+                                @foreach (int q in group.Questions)
+                                {
+                                    int question = q;
+                                    int current = sets.Assigned.GetValueOrDefault(question);
+                                    <li class="flex items-center gap-3 text-sm">
+                                        <span class="inline-flex shrink-0 rounded-md border border-slate-200 p-0.5 dark:border-slate-700" role="radiogroup" aria-label="Set for Q@(question + 1)">
+                                            @foreach (var (value, text) in new[] { (0, "—"), (1, "A"), (2, "B") })
+                                            {
+                                                <button type="button" role="radio" aria-checked="@(current == value)"
+                                                        class="h-6 w-7 cursor-pointer rounded text-xs font-semibold
+                                                               @(current == value ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800")"
+                                                        @onclick="() => AssignSet(groupIndex, question, value)">@text</button>
+                                            }
+                                        </span>
+                                        <span class="min-w-0 truncate"><span class="font-medium">Q@(question + 1)</span> @Questions[question].Text</span>
+                                    </li>
+                                }
+                            </ul>
+
+                            @if (sets.Pooled is { Rows.Count: > 0 })
+                            {
+                                <CrossTableView Table="sets.Pooled" RowHeader="Set (n = answers)" />
+                            }
+                            else if (sets.Assigned.Values.Any(v => v > 0))
+                            {
+                                <p class="text-sm text-slate-500 dark:text-slate-400">Too few answers in the sets to show them.</p>
+                            }
+                        </div>
+                    </div>
+                }
+                break;
+
+            case AnalysisTab.Profiles:
+                <div class="card mb-6 p-5">
+                    <h2 class="font-semibold">Respondent profiles</h2>
+                    <p class="mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400">
+                        Choose up to @MaxProfileQuestions questions. Respondents who gave the same answers to all of them form a profile.
+                        Combinations with fewer than @MinRespondents respondents are not shown on their own.
+                    </p>
+
+                    <div class="mb-5 grid gap-1.5 sm:grid-cols-2">
+                        @foreach (int q in SingleChoice)
+                        {
+                            int question = q;
+                            bool chosen = ProfileQuestions.Contains(question);
+                            bool disabled = !chosen && ProfileQuestions.Count >= MaxProfileQuestions;
+                            <label class="flex items-start gap-2 text-sm @(disabled ? "opacity-50" : "cursor-pointer")">
+                                <input type="checkbox" class="checkbox mt-0.5" checked="@chosen" disabled="@disabled"
+                                       @onchange="e => ToggleProfileQuestion(question, (bool)e.Value!)" />
+                                <span><span class="font-medium">Q@(question + 1)</span> @Questions[question].Text</span>
+                            </label>
+                        }
+                    </div>
+
+                    @if (Profiles is null || !ProfileQuestions.Any())
+                    {
+                        <p class="text-sm text-slate-500 dark:text-slate-400">Choose one or more questions to build profiles.</p>
+                    }
+                    else
+                    {
+                        <div class="overflow-x-auto">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th class="w-32">Profile</th>
+                                        @foreach (int q in Profiles.Questions)
+                                        {
+                                            <th>Q@(q + 1)</th>
+                                        }
+                                        <th class="w-56">Respondents</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var profile in Profiles.Profiles)
+                                    {
+                                        double share = 100.0 * profile.Count / Math.Max(1, Profiles.Classified);
+                                        <tr>
+                                            <td class="font-medium">@profile.Name</td>
+                                            @if (profile.IsCombinedSmallGroups)
+                                            {
+                                                <td colspan="@Profiles.Questions.Count" class="text-slate-500 dark:text-slate-400">@Profiles.SmallCombinations mixed combinations, each with fewer than @MinRespondents respondents</td>
+                                            }
+                                            else
+                                            {
+                                                @foreach (string answer in profile.Answers)
+                                                {
+                                                    <td>@answer</td>
+                                                }
+                                            }
+                                            <td>
+                                                <div class="flex items-center gap-2">
+                                                    <div class="h-2 flex-1 rounded-full bg-slate-100 dark:bg-slate-800">
+                                                        <div class="h-2 rounded-full" style="width: @share.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%; background-color: rgb(var(--heat))"></div>
+                                                    </div>
+                                                    <span class="w-20 text-right text-xs tabular-nums">@profile.Count (@share.ToString("0")%)</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                            @Profiles.Classified respondents answered all chosen questions
+                            @if (Profiles.NotClassified > 0)
+                            {
+                                <span> · @Profiles.NotClassified skipped one of them and are not in a profile</span>
+                            }
+                            @if (Profiles.SmallCombinations > 0 && Profiles.SmallCombinationRespondents < MinRespondents)
+                            {
+                                <span> · @Profiles.SmallCombinationRespondents in rare combinations are not shown</span>
+                            }
+                        </p>
+                    }
+                </div>
+
+                @if (Profiles is { Profiles.Count: > 0 })
+                {
+                    <div class="card p-5">
+                        <h2 class="mb-3 font-semibold">How the profiles answered</h2>
+                        <label class="mb-5 block max-w-xl text-sm">
+                            <span class="mb-1 block font-medium">Show answers to</span>
+                            <select class="input w-full" @bind="ProfileShow" @bind:after="UpdateProfileTable">
+                                @foreach (int i in Categorical.Where(i => !ProfileQuestions.Contains(i)))
+                                {
+                                    <option value="@i">@QuestionLabel(i)</option>
+                                }
+                            </select>
+                        </label>
+                        @if (ProfileTable is { Rows.Count: > 0 })
+                        {
+                            <CrossTableView Table="ProfileTable" RowHeader="Profile" />
+                        }
+                        else
+                        {
+                            <p class="text-sm text-slate-500 dark:text-slate-400">No profile has @MinRespondents or more respondents who answered this question.</p>
+                        }
+                    </div>
+                }
+                break;
+        }
+    }
+}
+
+@code {
+    private const int MaxProfileQuestions = 3;
+
+    private static readonly (AnalysisTab Tab, string Label)[] Tabs =
+    {
+        (AnalysisTab.Compare, "Compare groups"),
+        (AnalysisTab.Scales, "Answer scales"),
+        (AnalysisTab.Profiles, "Profiles")
+    };
+
+    private bool HasCleanedData;
+    private string ErrorMessage = string.Empty;
+    private AnalysisTab CurrentTab = AnalysisTab.Compare;
+
+    private List<AskedQuestion> Questions = new();
+    private List<QuestionaireEntry> Entries = new();
+    private int MinRespondents;
+
+    // Questions that can be grouped (have answer options), and those with one answer per respondent
+    private List<int> Categorical = new();
+    private List<int> SingleChoice = new();
+
+    // Compare
+    private int SplitBy;
+    private int Show;
+    private CrossTable? CompareTable;
+
+    // Answer scales, with the two sets the user makes in each
+    private List<ScaleGroup> Scales = new();
+    private List<SetChoice> ScaleSets = new();
+
+    private class SetChoice
+    {
+        public string NameA { get; set; } = "Set A";
+        public string NameB { get; set; } = "Set B";
+        public Dictionary<int, int> Assigned { get; } = new();
+        public CrossTable? Pooled { get; set; }
+    }
+
+    // Profiles
+    private List<int> ProfileQuestions = new();
+    private ProfileResult? Profiles;
+    private int ProfileShow;
+    private CrossTable? ProfileTable;
+
+    protected override void OnInitialized()
+    {
+        string path = Storage.GetCleanedDatasetFilePath();
+
+        // Like the charts, the analysis only works on a saved cleaned file
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            NavigationManager.NavigateTo("/cleaning", replace: true);
+            return;
+        }
+
+        HasCleanedData = true;
+
+        try
+        {
+            Questions = Storage.GetQuestions();
+            Entries = ExcelReader.Read(path, Questions).Entries.Where(e => e.HasAnyAnswer).ToList();
+            MinRespondents = Math.Max(1, Storage.GetCleaningSettings().MinRespondentsPerAnswer);
+
+            Categorical = Enumerable.Range(0, Questions.Count).Where(i => AnalysisService.IsCategorical(Questions[i])).ToList();
+            SingleChoice = Categorical.Where(i => AnalysisService.IsSingleChoice(Questions[i])).ToList();
+
+            if (Categorical.Count < 2)
+            {
+                ErrorMessage = "The analysis needs at least two questions with answer options.";
+                return;
+            }
+
+            // Start with a question that splits the respondents into at least two groups big enough to show
+            SplitBy = SingleChoice.FirstOrDefault(i => GroupsBigEnough(i) >= 2, Categorical[0]);
+            Show = Categorical.SkipWhile(i => i <= SplitBy).Concat(Categorical).First(i => i != SplitBy);
+            UpdateCompare();
+
+            Scales = Analyser.ScaleGroups(Questions, Entries, MinRespondents);
+            ScaleSets = Scales.Select(_ => new SetChoice()).ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Could not read the cleaned file: {ex.Message}";
+        }
+    }
+
+    private int GroupsBigEnough(int question) =>
+        AnalysisService.Categories(Questions[question])
+            .Select((_, index) => Entries.Count(e => AnalysisService.Chosen(e, question, Questions[question]).Contains(index)))
+            .Count(n => n >= MinRespondents);
+
+    private string QuestionLabel(int i)
+    {
+        string text = Questions[i].Text;
+        return $"Q{i + 1} · {(text.Length > 80 ? text[..77] + "…" : text)}";
+    }
+
+    private void UpdateCompare()
+    {
+        if (Show == SplitBy)
+            Show = Categorical.First(i => i != SplitBy);
+        CompareTable = Analyser.Compare(Questions, Entries, SplitBy, Show, MinRespondents);
+    }
+
+    private void Swap()
+    {
+        // Only possible when the shown question can also split
+        (SplitBy, Show) = (Show, SplitBy);
+        UpdateCompare();
+    }
+
+    private void AssignSet(int groupIndex, int question, int set)
+    {
+        ScaleSets[groupIndex].Assigned[question] = set;
+        UpdatePool(groupIndex);
+    }
+
+    private void UpdatePool(int groupIndex)
+    {
+        var sets = ScaleSets[groupIndex];
+        var questionsIn = (int set) => Scales[groupIndex].Questions.Where(q => sets.Assigned.GetValueOrDefault(q) == set).ToList();
+        var definition = new List<(string, List<int>)>
+        {
+            (string.IsNullOrWhiteSpace(sets.NameA) ? "Set A" : sets.NameA.Trim(), questionsIn(1)),
+            (string.IsNullOrWhiteSpace(sets.NameB) ? "Set B" : sets.NameB.Trim(), questionsIn(2))
+        };
+        sets.Pooled = Analyser.PoolScale(Questions, Entries, definition, MinRespondents);
+    }
+
+    private void ToggleProfileQuestion(int question, bool chosen)
+    {
+        if (chosen && !ProfileQuestions.Contains(question) && ProfileQuestions.Count < MaxProfileQuestions)
+            ProfileQuestions.Add(question);
+        else if (!chosen)
+            ProfileQuestions.Remove(question);
+
+        ProfileQuestions.Sort();
+        Profiles = ProfileQuestions.Any() ? Analyser.Profiles(Questions, Entries, ProfileQuestions, MinRespondents) : null;
+
+        if (ProfileQuestions.Contains(ProfileShow) || !Categorical.Contains(ProfileShow))
+            ProfileShow = Categorical.FirstOrDefault(i => !ProfileQuestions.Contains(i), -1);
+        UpdateProfileTable();
+    }
+
+    private void UpdateProfileTable() =>
+        ProfileTable = Profiles is { Profiles.Count: > 0 } && ProfileShow >= 0
+            ? Analyser.CompareProfiles(Questions, Profiles, ProfileShow, MinRespondents)
+            : null;
+}

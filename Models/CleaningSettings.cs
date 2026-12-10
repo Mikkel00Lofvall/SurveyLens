@@ -11,5 +11,11 @@ namespace SurveyLens.Models
 
         // Remove date/time columns (when a response was started, finished, changed) so nobody can be traced by time
         public bool RemoveDateColumns { get; set; } = true;
+
+        // Remove columns with names or email addresses, so the data can't be linked to a person
+        public bool RemovePersonalColumns { get; set; } = true;
+
+        // Put the responses in random order and number them again, so the order people answered in is hidden
+        public bool ShuffleResponses { get; set; } = true;
     }
 }

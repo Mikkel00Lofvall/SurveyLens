@@ -6,6 +6,7 @@
 @inject ExcelWriterService ExcelWriter
 @inject FinalDataBuilder FinalBuilder
 @inject ExcelReaderService ExcelReader
+@inject CleaningLogService LogService
 @inject NavigationManager NavigationManager
 
 <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -94,16 +95,21 @@
                 <input class="checkbox mt-0.5" type="checkbox" @bind="Settings.RemoveDateColumns" @bind:after="SettingsChanged" />
                 <span>
                     Remove dates and times, so nobody can be traced by when they answered
-                    @if (DateColumns.Any())
-                    {
-                        <span class="block text-xs text-slate-500 dark:text-slate-400">
-                            Columns: @string.Join(", ", DateColumns.Select(c => string.IsNullOrEmpty(c.Header) ? $"column {c.Column}" : $"\"{c.Header}\""))
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="block text-xs text-slate-500 dark:text-slate-400">No date or time columns found in this dataset</span>
-                    }
+                    @ColumnList(SensitiveColumnKind.DateTime, "No date or time columns found in this dataset")
+                </span>
+            </label>
+            <label class="flex cursor-pointer items-start gap-2">
+                <input class="checkbox mt-0.5" type="checkbox" @bind="Settings.RemovePersonalColumns" @bind:after="SettingsChanged" />
+                <span>
+                    Remove names and email addresses, so the data can't be linked to a person
+                    @ColumnList(SensitiveColumnKind.Personal, "No name or email columns found in this dataset")
+                </span>
+            </label>
+            <label class="flex cursor-pointer items-start gap-2">
+                <input class="checkbox mt-0.5" type="checkbox" @bind="Settings.ShuffleResponses" @bind:after="SettingsChanged" />
+                <span>
+                    Shuffle the responses and number them again, so nobody can be traced by the order they answered in
+                    @ColumnList(SensitiveColumnKind.Identifier, "No response number column found; the rows are still shuffled")
                 </span>
             </label>
         </div>
@@ -381,8 +387,16 @@
 
     private CleaningSettings Settings => StorageService.GetCleaningSettings();
 
-    // Date/time columns in the dataset (outside the questions), removed from the cleaned file when the setting is on
-    private List<(int Column, string Header)> DateColumns = new();
+    // Date/time and name/email columns in the dataset (outside the questions), removed from the cleaned file by the settings
+    private List<SensitiveColumn> SensitiveColumns = new();
+
+    private RenderFragment ColumnList(SensitiveColumnKind kind, string noneText) => __builder =>
+    {
+        var columns = SensitiveColumns.Where(c => c.Kind == kind).ToList();
+        <span class="block text-xs text-slate-500 dark:text-slate-400">
+            @(columns.Any() ? "Columns: " + string.Join(", ", columns.Select(c => c.Label)) : noneText)
+        </span>
+    };
 
     private int KeptCount => Final.KeptCount;
 
@@ -463,7 +477,7 @@
 
             try
             {
-                DateColumns = ExcelReader.FindDateColumns(StorageService.GetActiveDatasetFilePath(), questions);
+                SensitiveColumns = ExcelReader.FindSensitiveColumns(StorageService.GetActiveDatasetFilePath(), questions);
             }
             catch (Exception)
             {
@@ -533,9 +547,22 @@
         ErrorMessage = string.Empty;
         try
         {
-            SavedFilePath = await ExcelWriter.SaveCleanedCopyAsync(
-                StorageService.GetActiveDatasetFilePath(), questions, questionaireEntries, Final, Settings.RemoveDateColumns);
+            string rawPath = StorageService.GetActiveDatasetFilePath();
+            var cleaned = await ExcelWriter.SaveCleanedCopyAsync(rawPath, questions, questionaireEntries, Final, Settings);
+            SavedFilePath = cleaned.FilePath;
             StorageService.SetCleanedDatasetFilePath(SavedFilePath);
+
+            // Document how the file was made, with its data quality, in the Logs folder
+            try
+            {
+                var log = LogService.Build(rawPath, cleaned, questions, questionaireEntries, Final, Settings,
+                    ChangeLog, AllowedIssues.Sum(i => i.EntryIndexes.Count), Excluded.Count);
+                await LogService.SaveAsync(log);
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = $"The cleaned file was saved, but its log could not be written: {ex.Message}";
+            }
         }
         catch (Exception ex)
         {
@@ -562,7 +589,9 @@
         Settings.MinRespondentsPerAnswer = Math.Max(1, Settings.MinRespondentsPerAnswer);
         MarkChanged($"Final data: leave out responses with fewer than {Settings.MinAnsweredQuestions} answers, " +
                     $"hide answers chosen by fewer than {Settings.MinRespondentsPerAnswer} respondents, " +
-                    (Settings.RemoveDateColumns ? "remove dates and times" : "keep dates and times"));
+                    (Settings.RemoveDateColumns ? "remove dates and times" : "keep dates and times") + ", " +
+                    (Settings.RemovePersonalColumns ? "remove names and emails" : "keep names and emails") + ", " +
+                    (Settings.ShuffleResponses ? "shuffle responses" : "keep the response order"));
     }
 
     // The Excel row number the user sees in the spreadsheet

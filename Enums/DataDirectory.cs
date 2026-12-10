@@ -4,6 +4,7 @@ namespace SurveyLens.Enums
     {
         Raw,
         Processed,
-        Cleaned
+        Cleaned,
+        Logs
     }
 }
