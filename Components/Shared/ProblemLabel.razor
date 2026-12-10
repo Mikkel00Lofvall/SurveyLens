@@ -1,0 +1,37 @@
+@using SurveyLens.Enums
+
+@* Shows a validation problem: the value involved (if any) and what is wrong with it *@
+<span class="inline-flex flex-wrap items-center gap-2">
+    @if (!string.IsNullOrEmpty(Value))
+    {
+        <code class="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs text-pink-700 dark:text-pink-300">@Value</code>
+    }
+    <span class="@(string.IsNullOrEmpty(Value) ? "text-slate-700 dark:text-slate-200" : "text-xs text-slate-500 dark:text-slate-400")">@(Accepted && Kind == ProblemKind.NoAnswer ? "Left empty" : Describe(Kind))</span>
+</span>
+
+@code {
+    [Parameter] public ProblemKind Kind { get; set; }
+    [Parameter] public string? Value { get; set; }
+
+    // Shown in the list of allowed problems, where an accepted empty answer reads better as "Left empty"
+    [Parameter] public bool Accepted { get; set; }
+
+    // Short title for a kind of problem
+    public static string Describe(ProblemKind kind) => kind switch
+    {
+        ProblemKind.InvalidValue => "Not an answer option",
+        ProblemKind.NoAnswer => "No answer",
+        ProblemKind.DuplicateAnswer => "Same answer given twice",
+        ProblemKind.TooManyAnswers => "More than one answer",
+        ProblemKind.WrongAnswerCount => "Wrong number of answer columns",
+        _ => kind.ToString()
+    };
+
+    // The problem as part of a sentence, keeping the value's own spelling
+    public static string Phrase(ProblemKind kind, string value) => kind switch
+    {
+        ProblemKind.InvalidValue => $"\"{value}\"",
+        ProblemKind.DuplicateAnswer => $"\"{value}\" given twice",
+        _ => Describe(kind).ToLowerInvariant()
+    };
+}

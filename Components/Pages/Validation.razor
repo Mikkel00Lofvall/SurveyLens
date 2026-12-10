@@ -1,65 +1,159 @@
-@page "/validation"
+﻿@page "/validation"
 @using SurveyLens.Models
 @inject SurveyLens.Services.StorageService Storage
 @inject SurveyLens.Services.ExcelReaderService ExcelReader
+@inject NavigationManager NavigationManager
 
-<h3>Validation Page</h3>
+<div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Validate responses</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Every response is checked against the questions and answer options you set up.</p>
+    </div>
+    @if (Entries.Any())
+    {
+        <button class="btn btn-primary btn-lg" @onclick="GoToCleaning">Continue to cleaning →</button>
+    }
+</div>
 
 @if (!string.IsNullOrEmpty(ErrorMessage))
 {
-    <p style="color:red; white-space: pre-line">@ErrorMessage</p>
+    <ErrorPanel Message="@ErrorMessage" />
 }
 
-<p>Active Dataset File Path: @ActiveDatasetFilePath</p>
-<p>Besvarelser: @TotalEntries</p>
-<p>Problemer: @PotentialProblems</p>
+@if (Warnings.Any())
+{
+    <div class="alert mb-6 border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200" role="status">
+        <p class="font-semibold">Check that the columns line up with your questions</p>
+        <ul class="mt-1 list-disc space-y-0.5 pl-5">
+            @foreach (var warning in Warnings)
+            {
+                <li>@warning</li>
+            }
+        </ul>
+        <p class="mt-2">If a question is missing or in the wrong order, go back to setup and fix it.</p>
+        <button class="btn btn-sm btn-secondary mt-3" @onclick="@(() => NavigationManager.NavigateTo("/"))">← Back to setup</button>
+    </div>
+}
+
+@if (string.IsNullOrEmpty(ErrorMessage))
+{
+<div class="mb-6 grid gap-4 sm:grid-cols-3">
+    <StatCard Value="TotalEntries" Label="Responses" />
+    <StatCard Value="TotalEntries - PotentialProblems" Label="Valid rows" />
+    <StatCard Value="PotentialProblems" Label="Rows with problems" Highlight="PotentialProblems > 0" />
+</div>
+}
 
 @if (Entries.Any())
 {
-    <table>
-        <tr><th>Row</th><th>Valid</th><th>Comment</th></tr>
-        @for (int i = 0; i < Entries.Count; i++)
-        {
-            var e = Entries[i];
-            <tr>
-                <td>@(i + 2)</td>
-                <td>@(e.IsValid ? "✔" : "✘")</td>
-                <td style="white-space: pre-line">@e.Comment</td>
-            </tr>
-        }
-    </table>
+    <div class="card overflow-hidden">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-5 py-3">
+            <span class="font-semibold">Rows</span>
+            <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                <input class="checkbox" type="checkbox" @bind="OnlyProblems" />
+                Only show rows with problems
+            </label>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="table">
+                <thead>
+                    <tr><th class="w-24">Row</th><th class="w-32">Status</th><th>Problems</th></tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < Entries.Count; i++)
+                    {
+                        var e = Entries[i];
+                        if (OnlyProblems && e.IsValid)
+                            continue;
+                        <tr>
+                            <td class="text-slate-500 dark:text-slate-400 tabular-nums">@(e.SourceRow > 0 ? e.SourceRow : i + 2)</td>
+                            <td>
+                                @if (e.IsValid)
+                                {
+                                    <span class="badge badge-success">✓ Valid</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-danger">✗ Problem</span>
+                                }
+                            </td>
+                            <td class="whitespace-pre-line text-slate-600 dark:text-slate-300">@e.Comment</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
 }
 
 @code {
-    private string ActiveDatasetFilePath = string.Empty;
     private string ErrorMessage = string.Empty;
     private int TotalEntries = 0;
     private int PotentialProblems = 0;
+    private bool OnlyProblems;
+
+    // Signs that the sheet's columns don't match the questions
+    private List<string> Warnings = new();
 
     private List<QuestionaireEntry> Entries = new();
-    private List<AskedQuestion> Questions = new(); // load your configured questions here
 
-    protected override async Task OnInitializedAsync()
+    private void GoToCleaning()
+    {
+        NavigationManager.NavigateTo("/cleaning");
+    }
+
+    protected override void OnInitialized()
     {
         try
         {
-            ActiveDatasetFilePath = Storage.GetActiveDatasetFilePath();
+            string datasetPath = Storage.GetActiveDatasetFilePath();
             var questions = Storage.GetQuestions();
 
             if (questions.Count == 0)
             {
-                ErrorMessage = "No questions added. Add at least the first question on the front page.";
+                ErrorMessage = "No questions have been set up yet. Add at least one question on the setup page.";
                 return;
             }
 
-            if (!File.Exists(ActiveDatasetFilePath))
+            if (string.IsNullOrEmpty(datasetPath) || !File.Exists(datasetPath))
             {
-                ErrorMessage = $"File not found: {ActiveDatasetFilePath}";
+                ErrorMessage = "The response data file could not be found. Upload it again on the setup page.";
                 return;
             }
 
-            var result = ExcelReader.Read(ActiveDatasetFilePath, questions[0].Text);
-            Entries = result.Entries;
+            var result = ExcelReader.Read(datasetPath, questions);
+
+            if (result.MissingColumns > 0)
+            {
+                ErrorMessage = $"The sheet has {result.MissingColumns} column(s) too few: there are {questions.Count} questions, " +
+                               $"but only {questions.Count - result.MissingColumns} columns from the first question onwards. " +
+                               "Remove the extra questions or check that the right file is uploaded.";
+                return;
+            }
+
+            if (result.Entries.Count == 0)
+            {
+                ErrorMessage = "The file has no responses: there are no rows below the header row.";
+                return;
+            }
+
+            for (int i = 0; i < questions.Count; i++)
+            {
+                if (!SurveyLens.Services.TextNormalizer.AreEqual(result.Headers[i], questions[i].Text))
+                    Warnings.Add($"Q{i + 1} is \"{questions[i].Text}\", but its column is called \"{result.Headers[i]}\".");
+            }
+
+            if (result.ExtraHeaders.Any())
+                Warnings.Add($"{result.ExtraHeaders.Count} column(s) after the last question are ignored: {string.Join(", ", result.ExtraHeaders.Select(h => $"\"{h}\""))}.");
+
+            // Keep the cleaning work when coming back to this page; only read fresh responses when there are none
+            // (changing the dataset or the questions on the setup page clears them)
+            Entries = Storage.GetQuestionaireEntries();
+            if (!Entries.Any())
+            {
+                Entries = result.Entries;
+                Storage.SetQuestionaireEntries(Entries);
+            }
 
             foreach (var entry in Entries)
                 entry.Validate(questions);
@@ -69,7 +163,7 @@
         }
         catch (Exception ex)
         {
-            ErrorMessage = ex.ToString();
+            ErrorMessage = ex.Message;
         }
     }
 }

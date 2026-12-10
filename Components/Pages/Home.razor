@@ -9,54 +9,166 @@
 
 @page "/"
 
-<h1>SurveyLens</h1>
-<p>@FileSystem.Current.AppDataDirectory</p>
-<p>@status</p>
-<InputFile OnChange="OnFileSelected" accept=".xlsx" placeholder="Choose Excel Dataset File"/>
-<br />
-<InputFile OnChange="OnQuestionaireFileSelected" accept=".json" placeholder="Choose Questionaire File"/>
-@foreach (var question in Questions)
-{
+<div class="mb-8 flex flex-wrap items-end justify-between gap-4">
     <div>
-        <label>@question.Text</label>
-        <br />
-        <label>Allow Mutiple Answers: @question.AllowMultipleAnswers</label>
-        <br />
-        <label>Allow Other Answer: @question.AllowOtherAnswer</label>
-        <ul>
-            @foreach (var answer in question.PossibleAnswers)
-            {
-                <li>@answer.Text</li>
-            }
-            <br />
-            <input type="text" @bind="NewAnswerText"/>
-            <button @onclick="() => AddAnswer(question)">Add Answer</button>
-            <label>
-                <input type="checkbox" @bind="question.AllowMultipleAnswers" />
-                Allow Multiple Answers
-            </label>
-            <label>
-                <input type="checkbox" @bind="question.AllowOtherAnswer" />
-                Allow Other Answer
-            </label>
-        </ul>
+        <h1 class="text-2xl font-semibold tracking-tight">Set up your survey</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Upload the response data and describe the questions, then validate the answers.</p>
+    </div>
+    <div class="flex flex-col items-end gap-1">
+        <button class="btn btn-primary btn-lg" disabled="@(!CanValidate)" @onclick="RunSurveyValidation">
+            Validate responses →
+        </button>
+        @if (!CanValidate)
+        {
+            @* Say what is missing instead of leaving the user with a button that does nothing *@
+            <span class="text-xs text-slate-500 dark:text-slate-400">@ValidateHint</span>
+        }
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(status))
+{
+    <div class="alert @(IsError ? "alert-danger" : "alert-info") mb-6" role="status">@status</div>
+}
+
+@* Subgrid: both cards share the same three rows (title, description, picker),
+   so the pickers line up even when one description wraps onto more lines *@
+<div class="mb-10 grid gap-x-4 gap-y-4 md:grid-cols-2 md:gap-y-0">
+    <div class="card row-span-3 grid grid-rows-subgrid gap-y-0 p-5">
+        <h2 class="font-semibold">Response data</h2>
+        <p class="mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400">The Excel file (.xlsx) with one row per respondent. The original file is never changed.</p>
+        <FilePicker OnChange="OnFileSelected" Accept=".xlsx" FileName="@Path.GetFileName(ActiveDatasetFilePath)" />
+    </div>
+    <div class="card row-span-3 grid grid-rows-subgrid gap-y-0 p-5">
+        <h2 class="font-semibold">Questionnaire <span class="font-normal text-slate-400 dark:text-slate-500">(optional)</span></h2>
+        <p class="mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400">Load questions from a .json file, or add them by hand below.</p>
+        <FilePicker OnChange="OnQuestionaireFileSelected" Accept=".json" FileName="@QuestionnaireFileName" />
+    </div>
+</div>
+
+<div class="mb-4 flex items-baseline justify-between">
+    <h2 class="text-lg font-semibold">Questions</h2>
+    <span class="text-sm text-slate-500 dark:text-slate-400">@Questions.Count question@(Questions.Count == 1 ? "" : "s")</span>
+</div>
+
+@if (!Questions.Any())
+{
+    <div class="mb-4 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+        No questions yet. Load a questionnaire file or add the first question below.
     </div>
 }
 
-<br />
-<input type="text" @bind="NewQuestionText" placeholder="Enter new question"/>
-<button @onclick="() => AddQuestion()">Add Question</button>
-<br />
-<button @onclick="() => RunSurveyValidation()"></button>
+<div class="space-y-4">
+    @for (int q = 0; q < Questions.Count; q++)
+    {
+        var question = Questions[q];
+        var number = q + 1;
+        <div class="card">
+            <div class="card-header">
+                <span class="badge badge-neutral">Q@(number)</span>
+                <span class="card-header-title">@question.Text</span>
+                <button class="btn btn-sm btn-ghost-danger" title="Remove question" @onclick="() => RemoveQuestion(question)">Remove</button>
+            </div>
+            <div class="space-y-4 p-5">
+                <div class="flex flex-wrap gap-6 text-sm">
+                    <label class="flex cursor-pointer items-center gap-2">
+                        <input class="checkbox" type="checkbox" @bind="question.AllowMultipleAnswers" @bind:after="SetupChanged" />
+                        Allow multiple answers
+                    </label>
+                    <label class="flex cursor-pointer items-center gap-2">
+                        <input class="checkbox" type="checkbox" @bind="question.AllowOtherAnswer" @bind:after="SetupChanged" />
+                        Allow "other" answer
+                    </label>
+                </div>
+
+                @if (question.PossibleAnswers.Any())
+                {
+                    <div class="flex flex-wrap gap-2">
+                        @foreach (var answer in question.PossibleAnswers)
+                        {
+                            <span class="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-1.5 pl-3 text-sm leading-5">
+                                @answer.Text
+                                <button type="button" class="flex size-5 cursor-pointer items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200"
+                                        aria-label="Remove @answer.Text" @onclick="() => RemoveAnswer(question, answer)"><svg class="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+                            </span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="text-sm text-slate-500 dark:text-slate-400">No predefined answers: this is treated as a free-text question.</p>
+                }
+
+                <div class="flex max-w-md gap-2">
+                    <input type="text" class="input" placeholder="New answer option"
+                           value="@GetNewAnswerText(question)" @oninput="e => NewAnswerTexts[question.Id] = e.Value?.ToString() ?? string.Empty"
+                           @onkeydown="e => OnAnswerKeyDown(e, question)" />
+                    <button class="btn btn-secondary" @onclick="() => AddAnswer(question)">Add answer</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="card flex gap-2 p-4">
+        <input type="text" class="input" @bind="NewQuestionText" @bind:event="oninput" placeholder="Type a new question"
+               @onkeydown="OnQuestionKeyDown" />
+        <button class="btn btn-primary" @onclick="AddQuestion">Add question</button>
+    </div>
+</div>
+
 @code {
-    private string NewAnswerText = string.Empty;
+    // One input per question, so typing in one question's box doesn't show up in the others
+    private Dictionary<Guid, string> NewAnswerTexts = new();
     private string NewQuestionText = string.Empty;
 
-    public List<AskedQuestion> Questions => Storage._Questions;
+    public List<AskedQuestion> Questions => Storage.GetQuestions();
 
-    private string status = "Waiting for file...";
+    private string status = string.Empty;
+    private bool IsError;
 
     private string ActiveDatasetFilePath = string.Empty;
+    private string QuestionnaireFileName = string.Empty;
+
+    private bool CanValidate => !string.IsNullOrEmpty(ActiveDatasetFilePath) && Questions.Count > 0;
+
+    private string ValidateHint =>
+        string.IsNullOrEmpty(ActiveDatasetFilePath) && Questions.Count == 0 ? "Upload the response data and add questions first"
+        : string.IsNullOrEmpty(ActiveDatasetFilePath) ? "Upload the response data first"
+        : "Add at least one question first";
+
+    // The dataset or the questions changed: earlier validation and cleaning no longer apply
+    private void SetupChanged() => Storage.ResetResults();
+
+    private void RemoveQuestion(AskedQuestion question)
+    {
+        Storage.RemoveQuestion(question);
+        SetupChanged();
+    }
+
+    private void RemoveAnswer(AskedQuestion question, Answer answer)
+    {
+        question.RemoveAnswer(answer);
+        SetupChanged();
+    }
+
+    protected override void OnInitialized()
+    {
+        // Keep the uploaded file when coming back to this page
+        ActiveDatasetFilePath = Storage.GetActiveDatasetFilePath();
+    }
+
+    private void OnAnswerKeyDown(KeyboardEventArgs e, AskedQuestion question)
+    {
+        if (e.Key == "Enter") AddAnswer(question);
+    }
+
+    private void OnQuestionKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") AddQuestion();
+    }
+
+    private string GetNewAnswerText(AskedQuestion question) =>
+        NewAnswerTexts.TryGetValue(question.Id, out var text) ? text : string.Empty;
 
     private async Task OnQuestionaireFileSelected(InputFileChangeEventArgs e)
     {
@@ -71,21 +183,37 @@
             if (questions is null)
             {
                 status = "The file contained no questions.";
+                IsError = true;
                 return;
             }
 
-            Storage._Questions.Clear();
-            Storage._Questions.AddRange(questions);
+            // A file may contain "PossibleAnswers": null or a question without text; treat those as empty
+            questions.RemoveAll(q => q is null);
+            foreach (var question in questions)
+            {
+                question.Text ??= string.Empty;
+                question.PossibleAnswers ??= new();
+                question.PossibleAnswers.RemoveAll(a => a is null || string.IsNullOrWhiteSpace(a.Text));
+            }
+            questions.RemoveAll(q => string.IsNullOrWhiteSpace(q.Text));
 
-            status = $"Loaded {questions.Count} questions from {e.File.Name}";
+            Storage.GetQuestions().Clear();
+            Storage.GetQuestions().AddRange(questions);
+            SetupChanged();
+
+            status = $"Loaded {questions.Count} questions from {e.File.Name}.";
+            QuestionnaireFileName = e.File.Name;
+            IsError = false;
         }
         catch (JsonException ex)
         {
             status = $"Invalid JSON: {ex.Message}";
+            IsError = true;
         }
         catch (Exception ex)
         {
             status = $"Error: {ex.Message}";
+            IsError = true;
         }
     }
 
@@ -93,17 +221,22 @@
     {
         try
         {
-            status = $"Got file: {e.File.Name} ({e.File.Size} bytes)";
+            status = $"Uploading {e.File.Name}…";
+            IsError = false;
             StateHasChanged();
 
             using var ms = new MemoryStream();
             await e.File.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024).CopyToAsync(ms);
 
             ActiveDatasetFilePath = await FileService.SaveAsync(ms, e.File.Name, DataDirectory.Raw);
+            Storage.SetActiveDatasetFilePath(ActiveDatasetFilePath);
+            SetupChanged();
+            status = $"Uploaded {e.File.Name} ({e.File.Size / 1024.0:0.#} KB).";
         }
         catch (Exception ex)
         {
             status = $"Error: {ex.GetType().Name}: {ex.Message}";
+            IsError = true;
         }
     }
 
@@ -115,20 +248,23 @@
 
     private void AddAnswer(AskedQuestion question)
     {
-        if (string.IsNullOrEmpty(NewAnswerText))
+        string text = GetNewAnswerText(question);
+        if (string.IsNullOrWhiteSpace(text))
         {
             return;
         }
-        question.PossibleAnswers.Add(new Answer { Text = TextNormalizer.Normalize(NewAnswerText) });
-        NewAnswerText = string.Empty;   
+        question.PossibleAnswers.Add(new Answer { Text = TextNormalizer.Normalize(text) });
+        SetupChanged();
+        NewAnswerTexts[question.Id] = string.Empty;
     }
     private void AddQuestion()
     {
-        if (string.IsNullOrEmpty(NewQuestionText))
+        if (string.IsNullOrWhiteSpace(NewQuestionText))
         {
             return;
         }
-        Questions.Add(new AskedQuestion { Text = TextNormalizer.Normalize(NewQuestionText) });
+        Storage.AddQuestion(new AskedQuestion { Text = TextNormalizer.Normalize(NewQuestionText) });
+        SetupChanged();
         NewQuestionText = string.Empty;
     }
 }

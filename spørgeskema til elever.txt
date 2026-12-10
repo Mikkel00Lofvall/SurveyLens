@@ -1,0 +1,81 @@
+Goddag
+
+Mit navn er Mikkel Løfvall Jensen, jeg er elev på TEC. Jeg er i gang med at skrive min EOP opgave i Big Data og Informatik. Mit emne er: Elevers brug af generativ AI og grænsen mellem hjælp og snyd
+Til min opgave skal jeg lave et spørgeskema. Spørgeskemaet er anonymt. Spørgeskemaet vil tage omkring 5 minutter. Dette spørgeskema er beregnet til elever, der går på TEC. Jeg samler ingen navne, mailadresser eller andet, som kan identificere dig. Alle spørgsmål skal besvares. Jeg vil gerne have svarene senest onsdag den 9. december 2026. Svarene vil blive brugt til analyse og databehandling. Jeg undersøger mønstre og ikke, hvem der måske har brudt reglerne. Svarene vil blive slettet, når opgaven er bedømt, hvilket sker den 22. januar 2027.
+
+1. Går du på TEC?
+ - Ja
+ - Nej
+
+2. Er du under 18 eller 18 år eller ældre?
+ - Under 18
+ - 18 eller over
+ - Foretrækker ikke at svare
+
+3. Hvor ofte bruger du generativ AI (fx ChatGPT, Claude, Gemini) i dit skolearbejde?
+  - Aldrig
+  - Sjældent (et par gange om måneden eller færre)
+  - Ugentligt
+  - Dagligt
+
+4. Hvilke værktøjer bruger du? (flere svar muligt)
+ - ChatGPT
+ - Claude
+ - Gemini
+ - Copilot
+ - DeepSeek
+ - Andet
+
+5. Hvad bruger du AI til? (flere svar muligt)
+ - At forstå begreber
+ - At få idéer
+ - At rette stavning og sprog
+ - At få feedback på min tekst
+ - At skrive tekst eller opgaver
+ - At opsummere tekster
+ - At skrive kode
+ - Andet
+
+6. Til hvilke typer opgaver bruger du mest AI? (flere svar muligt)
+ - Rapporter
+ - Projektopgaver
+ - Små afleveringer
+ - Lektier
+ - Prøver
+ - Andet
+
+7. Det er tydeligt, hvor grænsen mellem hjælp og snyd går.
+ - 1 (helt uenig) - 5 (helt enig) - Ved ikke
+
+8. Hvordan vurderer du følgende situationer? (For hver: Hjælp / Gråzone / Snyd / Ved ikke)
+ - AI forklarer et begreb, som jeg ikke forstår
+ - AI retter stavefejl i min tekst
+ - AI giver mig idéer til en opgave
+ - AI omskriver nogle af mine afsnit
+ - AI skriver et afsnit, som jeg afleverer som mit eget
+ - AI skriver hele opgaven, som jeg afleverer
+ - AI opsummerer en tekst, så jeg ikke selv skal læse den
+ - Jeg bruger AI til at få noget forklaret under en prøve
+ - AI skriver min besvarelse til en prøve
+
+9. Synes du, der er forskel på, hvad der er okay i almindeligt skolearbejde og til prøver?
+ - Ja
+ - Nej
+ - Ved ikke
+
+10. Hvor godt kender du skolens regler for brug af AI?
+ - Jeg kender dem ikke
+ - Jeg kender dem lidt
+ - Jeg kender dem godt
+ - Jeg kender dem meget godt
+
+11. Skolens regler om AI er tydelige
+ - 1 (helt uenig) - 5 (helt enig) - Ved ikke
+
+12. Er reglerne ens fra lærer til lærer?
+ - Ja
+ - Nej
+ - Ved ikke
+
+
+Tak, fordi du har valgt at svare på mit spørgeskema.

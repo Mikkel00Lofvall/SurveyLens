@@ -1,17 +1,124 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager NavigationManager
+@inject SurveyLens.Services.StorageService Storage
+@inject SurveyLens.Services.SettingsService SettingsService
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+@* The "dark" class switches every dark: style on for the whole app *@
+<div class="@(SettingsService.Settings.LightMode ? "" : "dark") flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <nav class="sticky top-0 z-30 border-b border-slate-800 bg-slate-900">
+        <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+            <span class="text-lg font-semibold tracking-tight text-white">Survey<span class="text-blue-400">Lens</span></span>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <div class="flex items-center gap-3">
+            <ol class="flex items-center gap-1" aria-label="Progress">
+                @for (int i = 0; i < Steps.Length; i++)
+                {
+                    var step = Steps[i];
+                    bool active = i == CurrentStep;
+                    bool open = CanOpen(i);
+                    bool done = !active && open && i < CurrentStep;
+
+                    if (i > 0)
+                    {
+                        <li aria-hidden="true" class="hidden h-px w-6 sm:block @(open ? "bg-slate-500" : "bg-slate-700")"></li>
+                    }
+                    <li>
+                        @if (open && !active)
+                        {
+                            <a href="@step.Path" class="flex items-center gap-2 rounded-full px-2.5 py-1 text-sm text-slate-300 hover:bg-white/10 hover:text-white">
+                                <span class="flex size-6 items-center justify-center rounded-full text-xs font-semibold @(done ? "bg-emerald-500 text-white" : "border border-slate-400")">
+                                    @(done ? "✓" : (i + 1).ToString())
+                                </span>
+                                <span class="hidden md:inline">@step.Name</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="flex items-center gap-2 rounded-full px-2.5 py-1 text-sm @(active ? "bg-white/10 text-white" : "text-slate-500")"
+                                  aria-current="@(active ? "step" : null)" title="@(active ? null : step.LockedHint)">
+                                <span class="flex size-6 items-center justify-center rounded-full text-xs font-semibold @(active ? "bg-blue-500 text-white" : "border border-slate-600")">
+                                    @(i + 1)
+                                </span>
+                                <span class="hidden md:inline">@step.Name</span>
+                            </span>
+                        }
+                    </li>
+                }
+            </ol>
+
+            <span aria-hidden="true" class="hidden h-6 w-px bg-slate-700 sm:block"></span>
+
+            @* Always available, outside the four steps *@
+            <a href="files" aria-current="@(OnFilesPage ? "page" : null)"
+               class="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm @(OnFilesPage ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/10 hover:text-white")">
+                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" />
+                </svg>
+                <span class="hidden md:inline">Files</span>
+            </a>
+
+            <SettingsMenu />
+            </div>
         </div>
+    </nav>
 
-        <article class="content px-4">
+    <main class="flex-1">
+        <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
             @Body
-        </article>
+        </div>
     </main>
 </div>
+
+@code {
+    private static readonly (string Path, string Name, string LockedHint)[] Steps =
+    {
+        ("", "Setup", ""),
+        ("validation", "Validate", "Upload the response data and add questions first"),
+        ("cleaning", "Clean", "Run validation first"),
+        ("charting", "Charts", "Save the cleaned file first")
+    };
+
+    private int CurrentStep = -1;
+    private bool OnFilesPage;
+
+    // A step can be opened once everything it needs is in place
+    private bool CanOpen(int step) => step switch
+    {
+        0 => true,
+        1 => Storage.CanOpenValidation,
+        2 => Storage.CanOpenCleaning,
+        3 => Storage.CanOpenCharts,
+        _ => false
+    };
+
+    protected override void OnInitialized()
+    {
+        UpdateStep();
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Storage.Changed += OnStorageChanged;
+        SettingsService.Changed += OnStorageChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateStep();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnStorageChanged() => InvokeAsync(StateHasChanged);
+
+    private void UpdateStep()
+    {
+        string path = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].Trim('/');
+        CurrentStep = Array.FindIndex(Steps, s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase));
+        OnFilesPage = string.Equals(path, "files", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Storage.Changed -= OnStorageChanged;
+        SettingsService.Changed -= OnStorageChanged;
+    }
+}

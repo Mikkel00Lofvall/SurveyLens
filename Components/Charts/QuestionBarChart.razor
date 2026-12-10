@@ -1,0 +1,157 @@
+@using SurveyLens.Models
+
+<section class="card overflow-hidden" aria-labelledby="@TitleId">
+    <header class="px-6 pt-5 pb-4">
+        <div class="flex items-start gap-3">
+            <span class="badge badge-neutral mt-0.5 shrink-0">Q@(Chart.Number)</span>
+            <h2 class="leading-6 font-semibold" id="@TitleId">@Chart.QuestionText</h2>
+        </div>
+        <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+            @Chart.AnsweredCount answer@(Chart.AnsweredCount == 1 ? "" : "s")
+            @if (Chart.IsFreeText)
+            {
+                <span> · Free text, most common answers</span>
+            }
+            @if (Chart.AllowMultipleAnswers)
+            {
+                <span> · Multiple answers allowed, so percentages don't add up to 100%</span>
+            }
+        </p>
+    </header>
+
+    @if (Chart.AnsweredCount == 0)
+    {
+        <p class="px-6 pb-5 text-sm text-slate-500 dark:text-slate-400">Nobody answered this question.</p>
+    }
+    else if (!Chart.Bars.Any())
+    {
+        <p class="px-6 pb-5 text-sm text-slate-500 dark:text-slate-400">Every answer was chosen by fewer than @Chart.MinRespondents respondents, so they are all hidden.</p>
+    }
+    else if (ShowTable)
+    {
+        <div class="px-6 pb-4">
+            <table class="w-full text-sm">
+                <thead class="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
+                    <tr class="border-b border-slate-200 dark:border-slate-700">
+                        <th class="py-2 text-left">Answer</th>
+                        <th class="py-2 text-right">Count</th>
+                        <th class="py-2 text-right">Share</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var bar in Chart.Bars)
+                    {
+                        <tr class="border-b border-slate-100 dark:border-slate-800 last:border-0">
+                            <td class="py-2">@bar.Label</td>
+                            <td class="py-2 text-right tabular-nums">@bar.Count</td>
+                            <td class="py-2 text-right tabular-nums">@FormatPercent(bar.Percent)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        @* Right padding leaves room past the 100% line for labels of short bars and the last tick *@
+        <div class="pr-16 pb-4 pl-6" role="img" aria-label="@AriaSummary">
+            @foreach (var bar in Chart.Bars)
+            {
+                <div class="group grid min-h-8 grid-cols-[minmax(8rem,30%)_1fr] items-center gap-4 rounded hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                    <div class="py-1 text-right text-sm break-words">@bar.Label</div>
+                    <div class="relative h-8">
+                        @foreach (var tick in Ticks)
+                        {
+                            <span class="absolute inset-y-0 w-px @(tick == 0 ? "bg-slate-300 dark:bg-slate-600" : "bg-slate-200 dark:bg-slate-700")" style="left:@(tick)%"></span>
+                        }
+
+                        @if (FitsInside(bar))
+                        {
+                            <span class="absolute top-1.5 left-0 flex h-5 items-center justify-end rounded-r bg-[#257de0] dark:bg-[#338ced] px-2 text-xs font-semibold text-white tabular-nums"
+                                  style="width:@Css(bar.Percent)%">@bar.Count/@Chart.AnsweredCount</span>
+                        }
+                        else
+                        {
+                            @if (bar.Count > 0)
+                            {
+                                <span class="absolute top-1.5 left-0 h-5 rounded-r bg-[#257de0] dark:bg-[#338ced]" style="width:@Css(bar.Percent)%"></span>
+                            }
+                            @* Bar too short for the text: put it just after the bar end instead of clipping it *@
+                            <span class="absolute top-1.5 ml-1.5 text-xs leading-5 whitespace-nowrap text-slate-900 dark:text-slate-100 tabular-nums"
+                                  style="left:@Css(bar.Percent)%">@bar.Count/@Chart.AnsweredCount</span>
+                        }
+
+                        <span class="pointer-events-none absolute bottom-[calc(100%-4px)] z-10 hidden w-max max-w-72 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block"
+                              style="left:@Css(Math.Min(bar.Percent, 60))%">
+                            <strong>@bar.Label</strong><br />
+                            @FormatPercent(bar.Percent) (@bar.Count of @Chart.AnsweredCount)
+                        </span>
+                    </div>
+                </div>
+            }
+
+            <div class="grid grid-cols-[minmax(8rem,30%)_1fr] gap-4" aria-hidden="true">
+                <div></div>
+                <div class="relative h-5">
+                    @foreach (var tick in Ticks)
+                    {
+                        <span class="absolute -translate-x-1/2 text-xs whitespace-nowrap text-slate-500 dark:text-slate-400 tabular-nums" style="left:@(tick)%">@tick%</span>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <footer class="flex flex-wrap items-baseline gap-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 px-6 py-2.5 text-sm">
+        @if (Chart.Bars.Any())
+        {
+            <button class="btn-link cursor-pointer" @onclick="() => ShowTable = !ShowTable">
+                @(ShowTable ? "Show chart" : "Show table")
+            </button>
+        }
+
+        @if (Chart.HiddenBarCount > 0)
+        {
+            <span class="text-slate-500 dark:text-slate-400">@Chart.HiddenBarCount answer@(Chart.HiddenBarCount == 1 ? "" : "s") hidden (chosen by fewer than @Chart.MinRespondents)</span>
+        }
+
+        @if (Chart.OtherTexts.Any())
+        {
+            <details class="text-slate-500 dark:text-slate-400">
+                <summary class="cursor-pointer">Answers under "@Chart.Bars.Last(b => b.IsGroup).Label" (@Chart.OtherTexts.Count)</summary>
+                <ul class="mt-2 list-disc space-y-0.5 pl-5 text-slate-700 dark:text-slate-200">
+                    @foreach (var text in Chart.OtherTexts)
+                    {
+                        <li>@text</li>
+                    }
+                </ul>
+            </details>
+        }
+    </footer>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public QuestionChart Chart { get; set; } = default!;
+
+    private static readonly int[] Ticks = { 0, 25, 50, 75, 100 };
+
+    private bool ShowTable;
+
+    private string TitleId => $"chart-title-{Chart.Number}";
+
+    private string AriaSummary =>
+        $"Bar chart: {string.Join(", ", Chart.Bars.Select(b => $"{b.Label} {FormatPercent(b.Percent)}"))}";
+
+    // Below this share the bar is too short to hold "123/456", so the number goes outside it
+    private const double MinPercentForInsideLabel = 15;
+
+    private static bool FitsInside(ChartBar bar) => bar.Percent >= MinPercentForInsideLabel;
+
+    private static string FormatPercent(double percent) =>
+        $"{percent.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    // CSS needs '.' as decimal separator whatever the machine's culture is
+    private static string Css(double value) =>
+        value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

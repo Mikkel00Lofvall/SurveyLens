@@ -1,0 +1,77 @@
+@page "/charting"
+@using SurveyLens.Models
+@inject SurveyLens.Services.StorageService Storage
+@inject SurveyLens.Services.ExcelReaderService ExcelReader
+@inject SurveyLens.Services.ChartDataService ChartData
+@inject NavigationManager NavigationManager
+
+@if (HasCleanedData)
+{
+    <div class="mb-8">
+        <h1 class="text-2xl font-semibold tracking-tight">Charts</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            One chart per question, from the cleaned data · @RespondentCount responses
+            @if (MinRespondents > 1)
+            {
+                <span> · Answers chosen by fewer than @MinRespondents respondents are hidden</span>
+            }
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <ErrorPanel Message="@ErrorMessage" />
+    }
+
+    <div class="space-y-6">
+        @foreach (var chart in Charts)
+        {
+            <QuestionBarChart Chart="chart" />
+        }
+    </div>
+}
+
+@code {
+    private string CleanedDatasetFilePath = string.Empty;
+    private string ErrorMessage = string.Empty;
+    private bool HasCleanedData;
+    private int RespondentCount;
+    private int MinRespondents;
+    private List<QuestionChart> Charts = new();
+
+    protected override void OnInitialized()
+    {
+        CleanedDatasetFilePath = Storage.GetCleanedDatasetFilePath();
+
+        // The charting page only works on cleaned data: without a saved cleaned file, send the user back to cleaning
+        if (string.IsNullOrEmpty(CleanedDatasetFilePath) || !File.Exists(CleanedDatasetFilePath))
+        {
+            NavigationManager.NavigateTo("/cleaning", replace: true);
+            return;
+        }
+
+        HasCleanedData = true;
+
+        try
+        {
+            var questions = Storage.GetQuestions();
+            if (questions.Count == 0)
+            {
+                ErrorMessage = "No questions have been added.";
+                return;
+            }
+
+            // Read the saved cleaned file, so the charts show exactly what is in it
+            var result = ExcelReader.Read(CleanedDatasetFilePath, questions);
+            // Responses without any answer are not part of the data
+            var entries = result.Entries.Where(e => e.HasAnyAnswer).ToList();
+            RespondentCount = entries.Count;
+            MinRespondents = Storage.GetCleaningSettings().MinRespondentsPerAnswer;
+            Charts = ChartData.BuildCharts(questions, entries, MinRespondents);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Could not read the cleaned file: {ex.Message}";
+        }
+    }
+}

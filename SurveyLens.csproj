@@ -73,4 +73,14 @@
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
     </ItemGroup>
 
+    <!-- Tailwind CSS: Styles/tailwind.css is compiled to wwwroot/css/tailwind.css before every build -->
+    <PropertyGroup>
+        <DefaultItemExcludes>$(DefaultItemExcludes);node_modules/**</DefaultItemExcludes>
+    </PropertyGroup>
+
+    <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
+        <Exec Command="npm install --no-fund --no-audit" Condition="!Exists('node_modules')" />
+        <Exec Command="npm run css:build" />
+    </Target>
+
 </Project>

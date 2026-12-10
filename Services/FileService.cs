@@ -26,7 +26,7 @@ namespace SurveyLens.Services
 
         public async Task<string> SaveAsync(Stream data, string Filename, DataDirectory directory)
         {
-            string path = Path.Combine(GetPath(directory), Filename);
+            string path = GetFreePath(directory, Filename);
 
             if (data.CanSeek) data.Position = 0;
             await using var file = File.Create(path);
@@ -37,9 +37,24 @@ namespace SurveyLens.Services
 
         public async Task<string> SaveAsync(byte[] data, string Filename, DataDirectory directory)
         {
-            string path = Path.Combine(GetPath(directory), Filename);
+            string path = GetFreePath(directory, Filename);
 
             await File.WriteAllBytesAsync(path, data);
+
+            return path;
+        }
+
+        // Never overwrite a saved file (that would lose raw data): "data.xlsx" becomes "data (2).xlsx" if it exists
+        private string GetFreePath(DataDirectory directory, string fileName) => GetFreePath(GetPath(directory), fileName);
+
+        private static string GetFreePath(string folder, string fileName)
+        {
+            string name = Path.GetFileNameWithoutExtension(fileName);
+            string extension = Path.GetExtension(fileName);
+
+            string path = Path.Combine(folder, fileName);
+            for (int n = 2; File.Exists(path); n++)
+                path = Path.Combine(folder, $"{name} ({n}){extension}");
 
             return path;
         }
@@ -53,5 +68,34 @@ namespace SurveyLens.Services
 
         public string[] ListFiles(DataDirectory directory) =>
             Directory.GetFiles(GetPath(directory));
+
+        // The Excel files saved in a folder, newest first
+        public List<FileInfo> ListExcelFiles(DataDirectory directory) =>
+            new DirectoryInfo(GetPath(directory))
+                .GetFiles("*.xlsx")
+                .OrderByDescending(f => f.LastWriteTime)
+                .ToList();
+
+        // Deletes a saved file. Only files inside the app's own data folders can be deleted.
+        public void Delete(string path)
+        {
+            string fullPath = Path.GetFullPath(path);
+            string root = Path.GetFullPath(_root) + Path.DirectorySeparatorChar;
+            if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Only files saved by SurveyLens can be removed.");
+
+            File.Delete(fullPath);
+        }
+
+        // Copies a saved file to the user's Downloads folder (never overwriting a file there) and returns the new path
+        public string CopyToDownloads(string sourcePath)
+        {
+            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(downloads);
+
+            string target = GetFreePath(downloads, Path.GetFileName(sourcePath));
+            File.Copy(sourcePath, target);
+            return target;
+        }
     }
 }

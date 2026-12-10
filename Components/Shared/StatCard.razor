@@ -1,0 +1,12 @@
+<div class="card p-5 @(Highlight ? "border-red-200 dark:border-red-900" : "")">
+    <div class="text-3xl font-semibold tabular-nums @(Highlight ? "text-red-600 dark:text-red-400" : "text-slate-900 dark:text-slate-100")">@Value</div>
+    <div class="mt-1 text-sm text-slate-500 dark:text-slate-400">@Label</div>
+</div>
+
+@code {
+    [Parameter] public int Value { get; set; }
+    [Parameter] public string Label { get; set; } = string.Empty;
+
+    // Shows the number in red, for counts of problems
+    [Parameter] public bool Highlight { get; set; }
+}

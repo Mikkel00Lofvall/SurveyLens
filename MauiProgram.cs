@@ -19,6 +19,10 @@ public static class MauiProgram
 		builder.Services.AddSingleton<FileService>();
 		builder.Services.AddSingleton<StorageService>();
 		builder.Services.AddSingleton<ExcelReaderService>();
+		builder.Services.AddSingleton<ExcelWriterService>();
+		builder.Services.AddSingleton<ChartDataService>();
+		builder.Services.AddSingleton<FinalDataBuilder>();
+		builder.Services.AddSingleton<SettingsService>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();
