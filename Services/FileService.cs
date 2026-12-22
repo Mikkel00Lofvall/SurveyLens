@@ -80,6 +80,17 @@ namespace SurveyLens.Services
                 .OrderByDescending(f => f.LastWriteTime)
                 .ToList();
 
+        // Saves a new file in the user's Downloads folder (never overwriting a file there) and returns its path
+        public string SaveToDownloads(byte[] data, string fileName)
+        {
+            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(downloads);
+
+            string target = GetFreePath(downloads, fileName);
+            File.WriteAllBytes(target, data);
+            return target;
+        }
+
         // Deletes a saved file. Only files inside the app's own data folders can be deleted.
         public void Delete(string path)
         {

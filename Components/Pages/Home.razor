@@ -105,6 +105,76 @@
                            @onkeydown="e => OnAnswerKeyDown(e, question)" />
                     <button class="btn btn-secondary" @onclick="() => AddAnswer(question)">Add answer</button>
                 </div>
+
+                @if (question.PossibleAnswers.Any())
+                {
+                    @* Rules about answers: who is outside the target group, and answers that rule out other answers *@
+                    <div class="space-y-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                        <div>
+                            <h3 class="text-sm font-medium">Outside the target group</h3>
+                            <p class="mb-2 text-xs text-slate-500 dark:text-slate-400">Respondents who give one of these answers are flagged when cleaning, so they can be left out.</p>
+                            @if (question.OutOfScopeAnswers.Any())
+                            {
+                                <div class="mb-2 flex flex-wrap gap-2">
+                                    @foreach (string answer in question.OutOfScopeAnswers)
+                                    {
+                                        <span class="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-1.5 pl-3 text-sm leading-5">
+                                            @answer
+                                            <button type="button" class="flex size-5 cursor-pointer items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200" aria-label="Remove @answer" @onclick="() => RemoveOutOfScope(question, answer)"><svg class="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+                                        </span>
+                                    }
+                                </div>
+                            }
+                            <div class="flex max-w-md gap-2">
+                                <select class="input" value="@Pick(ScopeAnswer, question)" @onchange="e => ScopeAnswer[question.Id] = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">Choose an answer…</option>
+                                    @foreach (var answer in question.PossibleAnswers)
+                                    {
+                                        <option value="@answer.Text">@answer.Text</option>
+                                    }
+                                </select>
+                                <button class="btn btn-secondary" @onclick="() => AddOutOfScope(question)">Add</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 class="text-sm font-medium">Answers that rule out other questions</h3>
+                            <p class="mb-2 text-xs text-slate-500 dark:text-slate-400">When this answer is given, the other question should be left unanswered. Responses that answer both are flagged when cleaning.</p>
+                            @if (question.Conflicts.Any(c => c.ExcludesQuestions.Any()))
+                            {
+                                <div class="mb-2 flex flex-wrap gap-2">
+                                    @foreach (var conflict in question.Conflicts)
+                                    {
+                                        @foreach (string target in conflict.ExcludesQuestions)
+                                        {
+                                            <span class="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-1.5 pl-3 text-sm leading-5">
+                                                @conflict.Answer → @QuestionName(target)
+                                                <button type="button" class="flex size-5 cursor-pointer items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200" aria-label="Remove rule" @onclick="() => RemoveConflict(question, conflict, target)"><svg class="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+                                            </span>
+                                        }
+                                    }
+                                </div>
+                            }
+                            <div class="flex flex-wrap gap-2">
+                                <select class="input w-auto" value="@Pick(ConflictAnswer, question)" @onchange="e => ConflictAnswer[question.Id] = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">When the answer is…</option>
+                                    @foreach (var answer in question.PossibleAnswers)
+                                    {
+                                        <option value="@answer.Text">@answer.Text</option>
+                                    }
+                                </select>
+                                <select class="input min-w-0 flex-1" value="@Pick(ConflictTarget, question)" @onchange="e => ConflictTarget[question.Id] = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">Then this question should be empty…</option>
+                                    @foreach (var other in Questions.Where(x => x != question))
+                                    {
+                                        <option value="@other.Text">@QuestionName(other.Text): @other.Text</option>
+                                    }
+                                </select>
+                                <button class="btn btn-secondary" @onclick="() => AddConflict(question)">Add</button>
+                            </div>
+                        </div>
+                    </div>
+                }
             </div>
         </div>
     }
@@ -142,12 +212,83 @@
     private void RemoveQuestion(AskedQuestion question)
     {
         Storage.RemoveQuestion(question);
+
+        // Rules that pointed at the removed question no longer mean anything
+        foreach (var other in Questions)
+        {
+            foreach (var conflict in other.Conflicts)
+                conflict.ExcludesQuestions.RemoveAll(t => TextNormalizer.AreEqual(t, question.Text));
+            other.Conflicts.RemoveAll(c => c.ExcludesQuestions.Count == 0);
+        }
+
         SetupChanged();
     }
 
     private void RemoveAnswer(AskedQuestion question, Answer answer)
     {
         question.RemoveAnswer(answer);
+
+        // ...and rules that used the removed answer
+        question.OutOfScopeAnswers.RemoveAll(a => TextNormalizer.AreEqual(a, answer.Text));
+        question.Conflicts.RemoveAll(c => TextNormalizer.AreEqual(c.Answer, answer.Text));
+        SetupChanged();
+    }
+
+    // The dropdown choices for the rules, one set per question
+    private Dictionary<Guid, string> ScopeAnswer = new();
+    private Dictionary<Guid, string> ConflictAnswer = new();
+    private Dictionary<Guid, string> ConflictTarget = new();
+
+    private static string Pick(Dictionary<Guid, string> choices, AskedQuestion question) =>
+        choices.TryGetValue(question.Id, out var value) ? value : string.Empty;
+
+    // "Q4" for a question text, or the text itself if no question has it
+    private string QuestionName(string text)
+    {
+        int index = Questions.FindIndex(q => TextNormalizer.AreEqual(q.Text, text));
+        return index >= 0 ? $"Q{index + 1}" : text;
+    }
+
+    private void AddOutOfScope(AskedQuestion question)
+    {
+        string answer = Pick(ScopeAnswer, question);
+        if (answer.Length == 0 || question.OutOfScopeAnswers.Any(a => TextNormalizer.AreEqual(a, answer)))
+            return;
+
+        question.OutOfScopeAnswers.Add(answer);
+        ScopeAnswer[question.Id] = string.Empty;
+        SetupChanged();
+    }
+
+    private void RemoveOutOfScope(AskedQuestion question, string answer)
+    {
+        question.OutOfScopeAnswers.Remove(answer);
+        SetupChanged();
+    }
+
+    private void AddConflict(AskedQuestion question)
+    {
+        string answer = Pick(ConflictAnswer, question);
+        string target = Pick(ConflictTarget, question);
+        if (answer.Length == 0 || target.Length == 0)
+            return;
+
+        var conflict = question.Conflicts.FirstOrDefault(c => TextNormalizer.AreEqual(c.Answer, answer));
+        if (conflict is null)
+            question.Conflicts.Add(conflict = new AnswerConflict { Answer = answer });
+
+        if (!conflict.ExcludesQuestions.Any(t => TextNormalizer.AreEqual(t, target)))
+            conflict.ExcludesQuestions.Add(target);
+
+        ConflictTarget[question.Id] = string.Empty;
+        SetupChanged();
+    }
+
+    private void RemoveConflict(AskedQuestion question, AnswerConflict conflict, string target)
+    {
+        conflict.ExcludesQuestions.Remove(target);
+        if (conflict.ExcludesQuestions.Count == 0)
+            question.Conflicts.Remove(conflict);
         SetupChanged();
     }
 
@@ -194,6 +335,11 @@
                 question.Text ??= string.Empty;
                 question.PossibleAnswers ??= new();
                 question.PossibleAnswers.RemoveAll(a => a is null || string.IsNullOrWhiteSpace(a.Text));
+                question.OutOfScopeAnswers ??= new();
+                question.Conflicts ??= new();
+                question.Conflicts.RemoveAll(c => c is null || string.IsNullOrWhiteSpace(c.Answer));
+                foreach (var conflict in question.Conflicts)
+                    conflict.ExcludesQuestions = (conflict.ExcludesQuestions ?? new()).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
             }
             questions.RemoveAll(q => string.IsNullOrWhiteSpace(q.Text));
 

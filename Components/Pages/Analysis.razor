@@ -69,7 +69,9 @@
                         <h3 class="mb-2 text-sm font-semibold">Answers to Q@(Show + 1), by answer to Q@(SplitBy + 1)</h3>
                         @if (CompareTable.Rows.Any())
                         {
-                            <CrossTableView Table="CompareTable" RowHeader="@($"Q{SplitBy + 1} answer")" />
+                            <CrossTableView Table="CompareTable" RowHeader="@($"Q{SplitBy + 1} answer")"
+                                            Title="@($"Q{Show + 1} by Q{SplitBy + 1}")"
+                                            Subtitle="@($"Answers to Q{Show + 1}: {Questions[Show].Text} — split by the answer to Q{SplitBy + 1}: {Questions[SplitBy].Text}")" />
                         }
                         else
                         {
@@ -93,7 +95,9 @@
                         <h2 class="font-semibold">@group.Questions.Count questions answered on the same scale</h2>
                         <p class="mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400">@string.Join(" · ", group.Table.Categories)</p>
 
-                        <CrossTableView Table="group.Table" RowHeader="Question" />
+                        <CrossTableView Table="group.Table" RowHeader="Question"
+                                        Title="@($"Answer scale Q{group.Questions[0] + 1}-Q{group.Questions[^1] + 1}")"
+                                        Subtitle="@($"{group.Questions.Count} questions, same answers: {string.Join(" · ", group.Table.Categories)}")" />
 
                         @* Pool questions into two sets, e.g. ordinary schoolwork against exams *@
                         <div class="mt-6 border-t border-slate-100 pt-5 dark:border-slate-800">
@@ -131,7 +135,9 @@
 
                             @if (sets.Pooled is { Rows.Count: > 0 })
                             {
-                                <CrossTableView Table="sets.Pooled" RowHeader="Set (n = answers)" />
+                                <CrossTableView Table="sets.Pooled" RowHeader="Set (n = answers)"
+                                                Title="@($"Question sets, scale Q{group.Questions[0] + 1}-Q{group.Questions[^1] + 1}")"
+                                                Subtitle="Answers added up over the questions in each set" />
                             }
                             else if (sets.Assigned.Values.Any(v => v > 0))
                             {
@@ -241,7 +247,9 @@
                         </label>
                         @if (ProfileTable is { Rows.Count: > 0 })
                         {
-                            <CrossTableView Table="ProfileTable" RowHeader="Profile" />
+                            <CrossTableView Table="ProfileTable" RowHeader="Profile"
+                                        Title="@($"Profiles by Q{ProfileShow + 1}")"
+                                        Subtitle="@($"Answers to Q{ProfileShow + 1}: {Questions[ProfileShow].Text} — profiles made from {string.Join(", ", ProfileQuestions.Select(q => $"Q{q + 1}"))}")" />
                         }
                         else
                         {

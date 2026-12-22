@@ -15,6 +15,13 @@ namespace SurveyLens.Models
         // One value per question column, in the same order as the questions
         public List<string> Answers { get; set; } = new();
 
+        // How many columns the row really reaches, counted from the first question column up to its last filled
+        // cell. -1 when unknown (then the row isn't checked). Fewer than the questions means the row ends early.
+        public int ColumnsReached { get; set; } = -1;
+
+        // Filled cells to the right of the last column of the sheet's header row (answers without a question)
+        public int ExtraCells { get; set; }
+
         public bool IsValid => Problems.Count == 0;
 
         // Everything wrong with this response, found by Validate
@@ -31,12 +38,24 @@ namespace SurveyLens.Models
             var problems = new List<ValidationProblem>();
             OtherAnswers = new Dictionary<int, string>();
 
-            void Add(int column, ProblemKind kind, string message, string value = "") =>
-                problems.Add(new ValidationProblem { Column = column, Kind = kind, Value = value, Message = message });
+            void Add(int column, ProblemKind kind, string message, string value = "", List<int>? related = null) =>
+                problems.Add(new ValidationProblem { Column = column, Kind = kind, Value = value, Message = message, RelatedColumns = related ?? new() });
 
             if (Answers.Count != questions.Count)
             {
                 Add(-1, ProblemKind.WrongAnswerCount, $"Row has {Answers.Count} answers but there are {questions.Count} questions.");
+            }
+
+            if (ColumnsReached >= 0 && ColumnsReached < questions.Count)
+            {
+                Add(-1, ProblemKind.WrongAnswerCount,
+                    $"Row has too few columns: it ends after column {ColumnsReached} of {questions.Count}.", "Too few columns");
+            }
+
+            if (ExtraCells > 0)
+            {
+                Add(-1, ProblemKind.WrongAnswerCount,
+                    $"Row has too many columns: {ExtraCells} value(s) after the last column.", "Too many columns");
             }
 
             int count = Math.Min(Answers.Count, questions.Count);
@@ -97,6 +116,40 @@ namespace SurveyLens.Models
                     {
                         Add(i, ProblemKind.InvalidValue, $"Column {i + 1}: '{answer}' is not a valid answer for '{question.Text}'.", answer);
                     }
+                }
+            }
+
+            // Rules between answers: who is outside the target group, and answers that contradict each other
+            for (int i = 0; i < count; i++)
+            {
+                AskedQuestion question = questions[i];
+                var given = SplitAnswers(Answers[i]);
+                if (given.Count == 0)
+                    continue;
+
+                foreach (string answer in question.OutOfScopeAnswers ?? new())
+                {
+                    string matched = given.FirstOrDefault(g => TextNormalizer.AreEqual(g, answer)) ?? string.Empty;
+                    if (matched.Length > 0)
+                        Add(i, ProblemKind.OutOfScope, $"Column {i + 1}: answered '{matched}', which puts the respondent outside the target group.", matched);
+                }
+
+                foreach (var conflict in question.Conflicts ?? new())
+                {
+                    string matched = given.FirstOrDefault(g => TextNormalizer.AreEqual(g, conflict.Answer)) ?? string.Empty;
+                    if (matched.Length == 0)
+                        continue;
+
+                    // The other questions in the rule that were answered anyway
+                    var answered = (conflict.ExcludesQuestions ?? new())
+                        .Select(text => questions.FindIndex(q => TextNormalizer.AreEqual(q.Text, text)))
+                        .Where(j => j >= 0 && j != i && j < count && SplitAnswers(Answers[j]).Count > 0)
+                        .Distinct().OrderBy(j => j).ToList();
+
+                    if (answered.Count > 0)
+                        Add(i, ProblemKind.Contradiction,
+                            $"Column {i + 1}: '{matched}' rules out answers to {string.Join(", ", answered.Select(j => $"column {j + 1}"))}, but they were answered.",
+                            matched, answered);
                 }
             }
 

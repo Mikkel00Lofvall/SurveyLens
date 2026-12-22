@@ -86,7 +86,7 @@ namespace SurveyLens.Services
                     {
                         quality.AnsweredAtUpload++;
                         // An empty cell is missing, not inaccurate, so it only counts against completeness
-                        if (entry.Problems.Any(p => p.Column == i && p.Kind != ProblemKind.NoAnswer))
+                        if (entry.Problems.Any(p => p.Column == i && p.Kind is not (ProblemKind.NoAnswer or ProblemKind.OutOfScope)))
                             quality.InvalidAtUpload++;
                     }
 

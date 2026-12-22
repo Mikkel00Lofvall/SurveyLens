@@ -52,6 +52,22 @@ namespace SurveyLens.Services
                 for (int col = firstQuestionColumn; col <= lastQuestionColumn; col++)
                     entry.Answers.Add(excelRow.Cell(col).GetString().Trim());
 
+                // How far the row reaches, and whether it holds values past the header row's last column
+                int lastFilled = 0;
+                int extra = 0;
+                foreach (var cell in excelRow.CellsUsed())
+                {
+                    if (string.IsNullOrWhiteSpace(cell.GetString()))
+                        continue;
+                    int number = cell.Address.ColumnNumber;
+                    if (number >= firstQuestionColumn && number <= lastQuestionColumn)
+                        lastFilled = Math.Max(lastFilled, number - firstQuestionColumn + 1);
+                    else if (number > lastHeaderColumn)
+                        extra++;
+                }
+                entry.ColumnsReached = lastFilled;
+                entry.ExtraCells = extra;
+
                 result.Entries.Add(entry);
             }
 

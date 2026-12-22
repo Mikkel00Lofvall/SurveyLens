@@ -1,0 +1,72 @@
+@using SurveyLens.Models
+@inject IJSRuntime JS
+@inject SurveyLens.Services.FileService FileService
+
+@* "Download PNG" / "Download Excel" for a chart or table. Files go to the Downloads folder. *@
+<span class="inline-flex flex-wrap items-baseline gap-x-4 gap-y-1">
+    @if (Image is not null)
+    {
+        <button type="button" class="btn-link cursor-pointer" disabled="@Busy" @onclick="SavePng">Download PNG</button>
+    }
+    @if (Workbook is not null)
+    {
+        <button type="button" class="btn-link cursor-pointer" disabled="@Busy" @onclick="SaveExcel">Download Excel</button>
+    }
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <span class="text-xs @(IsError ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400")" role="status">@Message</span>
+    }
+</span>
+
+@code {
+    // Builds the picture / the Excel file when the button is clicked
+    [Parameter] public Func<SvgImage>? Image { get; set; }
+    [Parameter] public Func<byte[]>? Workbook { get; set; }
+
+    // File name without extension
+    [Parameter, EditorRequired] public string FileName { get; set; } = "download";
+
+    private bool Busy;
+    private string Message = string.Empty;
+    private bool IsError;
+
+    private async Task SavePng()
+    {
+        await Run(async () =>
+        {
+            var image = Image!();
+            string base64 = await JS.InvokeAsync<string>("surveyLens.svgToPng", image.Svg, image.Width, image.Height, 2);
+            return FileService.SaveToDownloads(Convert.FromBase64String(base64), SafeName() + ".png");
+        });
+    }
+
+    private async Task SaveExcel() =>
+        await Run(() => Task.FromResult(FileService.SaveToDownloads(Workbook!(), SafeName() + ".xlsx")));
+
+    private async Task Run(Func<Task<string>> save)
+    {
+        Busy = true;
+        try
+        {
+            string path = await save();
+            Message = $"Saved to Downloads as \"{Path.GetFileName(path)}\"";
+            IsError = false;
+        }
+        catch (Exception ex)
+        {
+            Message = $"Could not download: {ex.Message}";
+            IsError = true;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // No characters a file name can't have, and no very long names
+    private string SafeName()
+    {
+        string name = string.Concat(FileName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        return name.Length == 0 ? "download" : name[..Math.Min(name.Length, 80)];
+    }
+}

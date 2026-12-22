@@ -14,6 +14,9 @@ namespace SurveyLens.Models
         // The value involved (for invalid and duplicate values), otherwise empty
         public string Value { get; set; } = string.Empty;
 
+        // For contradictions: the other questions (0-based) that were answered but shouldn't have been
+        public List<int> RelatedColumns { get; set; } = new();
+
         // Matches ValidationProblem.GroupKey
         public string GroupKey { get; set; } = string.Empty;
 

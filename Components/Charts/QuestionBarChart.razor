@@ -1,4 +1,5 @@
 @using SurveyLens.Models
+@inject SurveyLens.Services.ChartExportService Exporter
 
 <section class="card overflow-hidden" aria-labelledby="@TitleId">
     <header class="px-6 pt-5 pb-4">
@@ -109,6 +110,10 @@
                 @(ShowTable ? "Show chart" : "Show table")
             </button>
         }
+
+        <DownloadButtons FileName="@($"Q{Chart.Number}_chart")"
+                         Image="() => Exporter.BarChart(Chart)"
+                         Workbook="() => Exporter.ChartsWorkbook(new List<QuestionChart> { Chart })" />
 
         @if (Chart.HiddenBarCount > 0)
         {

@@ -16,6 +16,12 @@ namespace SurveyLens.Enums
         TooManyAnswers,
 
         // A value that is not one of the question's answer options
-        InvalidValue
+        InvalidValue,
+
+        // The respondent gave an answer that puts them outside the survey's target group
+        OutOfScope,
+
+        // An answer rules out answers to other questions, but those were answered anyway
+        Contradiction
     }
 }

@@ -23,7 +23,9 @@
         ProblemKind.NoAnswer => "No answer",
         ProblemKind.DuplicateAnswer => "Same answer given twice",
         ProblemKind.TooManyAnswers => "More than one answer",
-        ProblemKind.WrongAnswerCount => "Wrong number of answer columns",
+        ProblemKind.WrongAnswerCount => "Wrong number of columns in the row",
+        ProblemKind.OutOfScope => "Outside the target group",
+        ProblemKind.Contradiction => "Contradicts other answers",
         _ => kind.ToString()
     };
 
@@ -32,6 +34,8 @@
     {
         ProblemKind.InvalidValue => $"\"{value}\"",
         ProblemKind.DuplicateAnswer => $"\"{value}\" given twice",
+        ProblemKind.OutOfScope => $"\"{value}\" (outside the target group)",
+        ProblemKind.Contradiction => $"\"{value}\" contradicting other answers",
         _ => Describe(kind).ToLowerInvariant()
     };
 }

@@ -3,6 +3,7 @@
 @inject SurveyLens.Services.StorageService Storage
 @inject SurveyLens.Services.ExcelReaderService ExcelReader
 @inject SurveyLens.Services.ChartDataService ChartData
+@inject SurveyLens.Services.ChartExportService Exporter
 @inject NavigationManager NavigationManager
 
 @if (HasCleanedData)
@@ -16,6 +17,13 @@
                 <span> · Answers chosen by fewer than @MinRespondents respondents are hidden</span>
             }
         </p>
+        @if (Charts.Any())
+        {
+            <p class="mt-2 text-sm">
+                <DownloadButtons FileName="@($"SurveyLens_charts_{DateTime.Now:yyyyMMdd-HHmmss}")" Workbook="() => Exporter.ChartsWorkbook(Charts)" />
+                <span class="ml-2 text-slate-500 dark:text-slate-400">All questions in one Excel file. Each chart also has its own download below it.</span>
+            </p>
+        }
     </div>
 
     @if (!string.IsNullOrEmpty(ErrorMessage))

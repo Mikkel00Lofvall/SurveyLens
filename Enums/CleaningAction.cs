@@ -24,6 +24,9 @@ namespace SurveyLens.Enums
         // Accept an empty answer: the question counts as not answered
         LeaveEmpty,
 
+        // Empty the answers that contradict this answer, keeping this answer
+        ClearRelated,
+
         // Keep the data as it is and accept the problem
         Allow,
 

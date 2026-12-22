@@ -25,6 +25,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<SettingsService>();
 		builder.Services.AddSingleton<CleaningLogService>();
 		builder.Services.AddSingleton<AnalysisService>();
+		builder.Services.AddSingleton<ChartExportService>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();

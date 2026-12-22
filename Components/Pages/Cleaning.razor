@@ -269,6 +269,21 @@
             </div>
 
             <div class="space-y-3 overflow-y-auto px-6 py-4 text-sm">
+                @if (SelectedIssue.Kind == ProblemKind.Contradiction)
+                {
+                    <p class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                        The answer <b>@SelectedIssue.Value</b> rules out answers to
+                        @string.Join(", ", SelectedIssue.RelatedColumns.Select(ColumnLabel)), but those were answered too.
+                        Either the answer above or the other answers are wrong.
+                    </p>
+                }
+                else if (SelectedIssue.Kind == ProblemKind.OutOfScope)
+                {
+                    <p class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                        The answer <b>@SelectedIssue.Value</b> means these respondents are not part of the group the survey is about, so their data is normally not wanted.
+                    </p>
+                }
+
                 @foreach (var action in ActionsFor(SelectedIssue))
                 {
                     <label class="flex cursor-pointer items-center gap-2">
@@ -350,7 +365,7 @@
 
             <div class="flex justify-end gap-2 border-t border-slate-200 dark:border-slate-700 px-6 py-4">
                 <button class="btn btn-secondary" @onclick="CloseDialog">Cancel</button>
-                <button class="btn @(Action is CleaningAction.Remove or CleaningAction.Clear or CleaningAction.Exclude ? "btn-danger" : "btn-primary")" disabled="@(!CanApply)" @onclick="ApplyFix">
+                <button class="btn @(Action is CleaningAction.Remove or CleaningAction.Clear or CleaningAction.ClearRelated or CleaningAction.Exclude ? "btn-danger" : "btn-primary")" disabled="@(!CanApply)" @onclick="ApplyFix">
                     @ButtonLabel(Action)
                 </button>
             </div>
@@ -435,6 +450,8 @@
         ProblemKind.NoAnswer => new() { CleaningAction.LeaveEmpty, CleaningAction.FillIn, CleaningAction.Exclude },
         ProblemKind.DuplicateAnswer => new() { CleaningAction.RemoveDuplicates, CleaningAction.Allow, CleaningAction.Exclude },
         ProblemKind.TooManyAnswers => new() { CleaningAction.KeepOne, CleaningAction.Clear, CleaningAction.Allow, CleaningAction.Exclude },
+        ProblemKind.OutOfScope => new() { CleaningAction.Exclude, CleaningAction.Allow },
+        ProblemKind.Contradiction => new() { CleaningAction.ClearRelated, CleaningAction.Replace, CleaningAction.Allow, CleaningAction.Exclude },
         _ => new() { CleaningAction.Allow, CleaningAction.Exclude }
     };
 
@@ -447,6 +464,7 @@
         CleaningAction.KeepOne => "Choose which answer to keep",
         CleaningAction.Clear => "Empty it (count the question as not answered)",
         CleaningAction.LeaveEmpty => "Leave it empty (count the question as not answered)",
+        CleaningAction.ClearRelated => "Empty the contradicting answers (keep this answer)",
         CleaningAction.Allow => "Allow it (keep the data as it is)",
         CleaningAction.Exclude => "Exclude the whole response from the cleaned file",
         _ => action.ToString()
@@ -458,6 +476,7 @@
         CleaningAction.KeepOne => "Keep chosen answers",
         CleaningAction.FillIn => "Fill in",
         CleaningAction.Clear => "Empty",
+        CleaningAction.ClearRelated => "Empty",
         CleaningAction.LeaveEmpty => "Leave empty",
         _ => action.ToString()
     };
@@ -529,6 +548,7 @@
                     Kind = first.Kind,
                     Value = first.Value,
                     GroupKey = g.Key,
+                    RelatedColumns = first.RelatedColumns,
                     QuestionText = first.Column >= 0 && first.Column < questions.Count ? questions[first.Column].Text : "Whole row",
                     EntryIndexes = g.Select(x => x.Index).Distinct().ToList()
                 };
@@ -669,6 +689,17 @@
                     changed++;
                 }
                 log = $"{where}: emptied {changed} answer(s) with more than one answer";
+                break;
+
+            case CleaningAction.ClearRelated:
+                foreach (int index in targets)
+                    foreach (int related in issue.RelatedColumns)
+                    {
+                        questionaireEntries[index].SetAnswer(related, string.Empty, false);
+                        AcceptIfEmpty(index, related);
+                        changed++;
+                    }
+                log = $"{where}: {what}, emptied the answers to {string.Join(", ", issue.RelatedColumns.Select(ColumnLabel))} in {targets.Count} row(s)";
                 break;
 
             case CleaningAction.Remove:

@@ -10,7 +10,10 @@
       }
     ],
     "AllowMultipleAnswers": false,
-    "AllowOtherAnswer": false
+    "AllowOtherAnswer": false,
+    "OutOfScopeAnswers": [
+      "Nej"
+    ]
   },
   {
     "Text": "Er du under 18 eller 18 år eller ældre?",
@@ -45,7 +48,17 @@
       }
     ],
     "AllowMultipleAnswers": false,
-    "AllowOtherAnswer": false
+    "AllowOtherAnswer": false,
+    "Conflicts": [
+      {
+        "Answer": "Aldrig",
+        "ExcludesQuestions": [
+          "Hvilke værktøjer bruger du? (flere svar muligt)",
+          "Hvad bruger du AI til? (flere svar muligt)",
+          "Til hvilke typer opgaver bruger du mest AI? (flere svar muligt)"
+        ]
+      }
+    ]
   },
   {
     "Text": "Hvilke værktøjer bruger du? (flere svar muligt)",
@@ -135,7 +148,7 @@
         "Text": "Enig"
       },
       {
-        "Text": "Helt enig"
+        "Text": "Meget enig"
       },
       {
         "Text": "Ved ikke"
